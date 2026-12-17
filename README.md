@@ -8,6 +8,19 @@ Hardware: Arduino Uno on COM6 + PCA9685 servo board (I2C 0x40) + 5 V 10 A supply
 servos on channels 0 base, 1 shoulder, 2 elbow, 4 gripper roll, 7 wrist pitch, 8 gripper.
 USB webcam (camera number 0; try 1 if the picture is the laptop camera).
 
+## Documentation
+
+**Want to build one?** Start with [docs/03 — Build it step by step](docs/03-build-step-by-step.md).
+All guides are in [`docs/`](docs/README.md):
+
+1. [Parts and wiring](docs/01-parts-and-wiring.md)
+2. [Software setup](docs/02-software-setup.md) (`pip install -r requirements.txt`, firmware, servo limits)
+3. [Build it step by step](docs/03-build-step-by-step.md)
+4. [How the code works](docs/04-how-the-code-works.md)
+5. [Kinematics explained](docs/05-kinematics-explained.md)
+6. [Why it is written this way](docs/06-why-it-is-written-this-way.md)
+7. [Troubleshooting](docs/07-troubleshooting.md)
+
 ## Sort
 
 ```powershell

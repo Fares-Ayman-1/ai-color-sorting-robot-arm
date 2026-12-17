@@ -1,0 +1,4 @@
+# Tested with Python 3.13.7, pyserial 3.5, opencv-python 5.0.0, numpy 2.2.6 on Windows 11
+pyserial>=3.5
+opencv-python>=4.8
+numpy>=1.24
