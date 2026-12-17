@@ -1,0 +1,5 @@
+# webcam recordings of sorting runs (kin_sort.py --record): big, and only for debugging
+recordings/
+__pycache__/
+*.pyc
+*.bak
