@@ -7,7 +7,7 @@
 <meta name="claude:search" content="An interactive explainer of a camera-guided robot arm that sorts coloured blocks into bowls. Put several blocks on the table and watch a simulated arm sort them one after another with inverse kinematics and live servo numbers, or put a hand in to see it stop. Further sections explain the software pipeline, HSV colour detection, how shadows, blocks and hands are told apart, eased servo motion, the 12 build steps and lessons from real runs. Set in a navy, cream and gold studio style with a navy hero and light content sections, like an interactive robotics lab notebook.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;500;600;700&family=Hanken+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;500;600;700&family=Hanken+Grotesk:wght@400;500;600;700&family=IBM+Plex+Sans+Arabic:wght@600&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
 :root{color-scheme:light;--navy:#0C1733;--cream:#F5F1EA;--gold:#D3AE6C;--goldb:#E3C58A;--dcard:#16275A;--s2:#FBF8F2;
 --bg:var(--cream);--ink:var(--navy);--mute:rgba(12,23,51,.62);--land:var(--s2);--wood:rgba(12,23,51,.45);--mag:var(--gold);--line:#E5DFD0;--panel:#fff;
@@ -41,6 +41,9 @@ button.go:hover:not(:disabled){background:var(--goldb)}
 a.btn{display:inline-flex;align-items:center;gap:10px;min-height:48px;margin:6px 0 10px;padding:8px 24px;border-radius:999px;background:var(--gold);color:var(--navy);font-weight:600;font-size:16px;line-height:1.25;text-decoration:none;box-shadow:0 10px 26px -12px rgba(211,174,108,.7);transition:transform .35s var(--ease),background .18s}
 a.btn:hover{background:var(--goldb);transform:translateY(-2px)}
 a.btn svg{width:22px;height:22px;flex:none}
+a.btn.line{background:transparent;color:var(--cream);border:1px solid rgba(245,241,234,.4);box-shadow:none}
+a.btn.line:hover{background:rgba(245,241,234,.1)}
+.btns{display:flex;flex-wrap:wrap;gap:0 12px}
 @media(prefers-reduced-motion:reduce){a.btn{transition:none}a.btn:hover{transform:none}}
 button:disabled{opacity:.45;cursor:default}
 /* navy bands */
@@ -119,7 +122,7 @@ ol.build p{margin:0;font-size:15px;color:var(--mute)}
 <div class="eyebrow">Live simulator</div>
 <h1>A camera finds the blocks. Geometry moves the arm.</h1>
 <p class="lead">A six-servo arm, an Arduino Uno and a laptop webcam that sort red, green and yellow blocks into bowls, one after another and without a key press. Click the board to add a block, click a block to take it away, then press <b>Sort all</b>. Put a hand in at any time: the arm stops. The simulator uses this arm's real measurements, calibration and bowl poses.</p>
-<a class="btn" href="wiring-3d.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.5 20.5 7v10L12 21.5 3.5 17V7zM3.5 7 12 11.8 20.5 7M12 11.8v9.7"/></svg>Connect the wires in 3D</a>
+<div class="btns"><a class="btn" href="wiring-3d.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.5 20.5 7v10L12 21.5 3.5 17V7zM3.5 7 12 11.8 20.5 7M12 11.8v9.7"/></svg>Connect the wires in 3D</a><a class="btn line" href="code-explained.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m8 6-6 6 6 6M16 6l6 6-6 6"/></svg><span>Read the code · <span lang="ar" dir="rtl" style="font-family:&quot;IBM Plex Sans Arabic&quot;,Tahoma,sans-serif">شرح الكود</span></span></a></div>
 <nav><ul class="scroll">
 <li><a href="#parts">How the parts talk</a></li><li><a href="#colour">Seeing colour</a></li><li><a href="#safe">Hands and shadows</a></li><li><a href="#ease">Smooth motion</a></li><li><a href="#build">Build it</a></li><li><a href="#lessons">Lessons</a></li><li><a href="https://github.com/Fares-Ayman-1/ai-color-sorting-robot-arm">Code on GitHub</a></li>
 </ul></nav>

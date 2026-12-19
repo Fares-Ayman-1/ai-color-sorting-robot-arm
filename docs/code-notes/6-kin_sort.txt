@@ -1,0 +1,312 @@
+# kin_sort.py
+T The boss: the program you run every day ~ المدير: البرنامج الذي تشغّله كل يوم
+> This is the main program. It joins everything: `detect.py` sees, `kinematics.py` calculates, `sort.py` knows the safe path, and `arm.py` sends the moves. It repeats: look, choose a block, pick it, drop it in its bowl. A second thread watches for hands all the time.
+< هذا هو البرنامج الرئيسي الذي يجمع كل شيء: `detect.py` يرى، و`kinematics.py` يحسب، و`sort.py` يعرف المسار الآمن، و`arm.py` يرسل الحركات. ويكرر: انظر، اختر مكعبًا، التقطه، ضعه في طبقه. وهناك خيط ثانٍ يراقب الأيدي طوال الوقت.
+
+## Help text, imports and settings ~ نص الشرح والاستيراد والإعدادات
+1-23 The description: what is needed, how to run it, the keys, and the safety note: the power strip's switch is the real emergency stop.
+~ الوصف: المطلوب وطريقة التشغيل والمفاتيح وتنبيه الأمان: مفتاح مشترك الكهرباء هو زر الطوارئ الحقيقي.
+24-27 Python's own tools. `threading` lets two things run at the same time.
+~ أدوات بايثون. المكتبة `threading` تسمح بعمل شيئين في نفس الوقت.
+29-30 OpenCV for pictures, NumPy for number tables.
+~ مكتبة OpenCV للصور وNumPy لجداول الأرقام.
+32-36 Our own files. `as` gives them shorter names.
+~ ملفاتنا نحن. الكلمة `as` تعطيها أسماء أقصر.
+38 Colours with their own bowl.
+~ الألوان التي لها طبق خاص.
+39 A block must lie still for 12 pictures, moving no more than 6 pixels.
+~ يجب أن يبقى المكعب ثابتًا 12 صورة، ولا يتحرك أكثر من 6 بكسل.
+40 Wait 0.3 s after the gripper moves.
+~ ننتظر 0.3 ثانية بعد حركة الماسك.
+41 The hand must be gone for 1 second before the arm goes on.
+~ يجب أن تختفي اليد لمدة ثانية قبل أن تستكمل الذراع.
+42 Nothing may move in the picture for 0.8 s before a pick.
+~ يجب ألا يتحرك شيء في الصورة لمدة 0.8 ثانية قبل الالتقاط.
+43 After 3 failed tries, leave the block alone.
+~ بعد 3 محاولات فاشلة نترك المكعب.
+
+## cycle(): one complete pick ~ cycle(): عملية التقاط كاملة
+46-48 `cycle` does one pick and one drop. It returns the bowl's name, or `None` if a hand disturbed it before the grab.
+~ الدالة `cycle` تنفذ التقاطًا واحدًا وإسقاطًا واحدًا. ترجّع اسم الطبق أو `None` لو عطلتها يد قبل الإمساك.
+49-51 Get the home pose, choose the bowl, and give the gripper's channel a short name.
+~ نأخذ وضع البداية ونختار الطبق ونعطي قناة الماسك اسمًا قصيرًا.
+52 `step` writes a label for each move, but only when the recorder is in use. `lambda` is a tiny function on one line.
+~ الدالة `step` تكتب اسمًا لكل حركة لكن فقط عند التسجيل. الكلمة `lambda` دالة صغيرة في سطر واحد.
+53-54 Remember how many stops there were at the start. `disturbed()` is true if there has been a new one.
+~ نتذكر عدد مرات التوقف في البداية. الدالة `disturbed()` تكون صحيحة لو حدث توقف جديد.
+55-56 Step 1: open the gripper.
+~ الخطوة 1: فتح الماسك.
+57-58 A hand came in: give up this pick, because the block may have moved.
+~ دخلت يد: نلغي هذا الالتقاط لأن المكعب ربما تحرك.
+59-60 Step 2: go above the object on the safe path.
+~ الخطوة 2: نذهب فوق القطعة بالمسار الآمن.
+61-63 Step 3: only if nobody disturbed us, go straight down around the block.
+~ الخطوة 3: فقط لو لم يقاطعنا أحد ننزل مباشرة حول المكعب.
+64-66 Disturbed on the way down: go up again.
+~ حدثت مقاطعة أثناء النزول: نرفع مرة أخرى.
+67-70 Disturbed at any point: go home and return `None`, so the program looks again.
+~ مقاطعة في أي لحظة: نرجع للبداية ونرجّع `None` ليعيد البرنامج النظر.
+71-73 Step 4: close the gripper and wait for the grip.
+~ الخطوة 4: نغلق الماسك وننتظر حتى يمسك.
+74-75 Step 5: lift.
+~ الخطوة 5: نرفع.
+76-77 Step 6: carry it to the bowl.
+~ الخطوة 6: نحمله إلى الطبق.
+78-80 Step 7: open the gripper over the bowl.
+~ الخطوة 7: نفتح الماسك فوق الطبق.
+81-83 Step 8: go home and report the bowl.
+~ الخطوة 8: نرجع للبداية ونذكر اسم الطبق.
+
+## Are the blocks still in the same place? ~ هل المكعبات ما زالت في نفس المكان؟
+86-87 Compares two lists of centres.
+~ تقارن قائمتين من المراكز.
+88-89 True when both lists are equally long and every block in `b` has a partner in `a` within 6 pixels.
+~ النتيجة صحيحة لو القائمتان بنفس الطول ولكل مكعب في `b` شريك في `a` على بعد 6 بكسل أو أقل.
+
+## choose(): which block is next? ~ choose(): أي مكعب هو التالي؟
+92-97 `choose` picks the best block, or explains why none can be picked.
+~ الدالة `choose` تختار أفضل مكعب أو تشرح لماذا لا يمكن التقاط أي منها.
+98 `best` is the best one so far; `why` collects the reasons.
+~ المتغير `best` هو الأفضل حتى الآن، و`why` يجمع الأسباب.
+99 Look at every block.
+~ ننظر إلى كل مكعب.
+100 How often did we already miss a block at this place? `next(..., 0)` takes the first match, or 0.
+~ كم مرة فشلنا في التقاط مكعب في هذا المكان؟ الأمر `next(..., 0)` يأخذ أول نتيجة أو 0.
+101 All the other blocks.
+~ كل المكعبات الأخرى.
+102 The space that the open gripper would need here.
+~ المساحة التي سيحتاجها الماسك المفتوح هنا.
+103-104 Not in the calibrated area: no.
+~ ليس داخل المنطقة المعايرة: لا.
+105-106 Several blocks touching: no.
+~ عدة مكعبات متلاصقة: لا.
+107-108 Missed 3 times: no.
+~ فشلنا 3 مرات: لا.
+109-110 Another block lies inside the gripper's space: no, the fingers would hit it.
+~ مكعب آخر داخل مساحة الماسك: لا، لأن الأصابع ستصطدم به.
+111-115 Otherwise calculate the angles. If the arm can't reach it: no.
+~ وإلا نحسب الزوايا. لو الذراع لا تصل إليه: لا.
+116-117 `room` is the distance to the nearest other block (999 when it is alone).
+~ المتغير `room` هو المسافة إلى أقرب مكعب آخر (999 لو كان وحده).
+118-119 Better than the best so far? Fewer misses count first, then more room.
+~ هل هو أفضل من الأفضل حتى الآن؟ عدد المحاولات الفاشلة الأقل أولًا ثم المساحة الأكبر.
+120 Return the winner, or the most common reason.
+~ نرجّع الفائز أو السبب الأكثر تكرارًا.
+123-124 `near`: are two points within 25 pixels of each other?
+~ الدالة `near`: هل النقطتان على بعد 25 بكسل أو أقل؟
+
+## Eyes: watching the camera all the time ~ Eyes: مراقبة الكاميرا طوال الوقت
+127-128 `Eyes` reads the camera on its own thread. So a hand is seen even while the arm is moving.
+~ الكلاس `Eyes` يقرأ الكاميرا في خيط مستقل، لذلك تُرى اليد حتى أثناء حركة الذراع.
+130-132 Keep the camera, the newest picture and its number `n`.
+~ نحتفظ بالكاميرا وأحدث صورة ورقمها `n`.
+133-134 The empty table: once as a normal picture, once with decimals for slow changes.
+~ الطاولة الفارغة: مرة كصورة عادية ومرة بأرقام عشرية للتغيرات البطيئة.
+135-137 The box of the hand, the time of the last hand and the last movement, and how many pictures in a row showed a hand.
+~ مربع اليد، ووقت آخر يد وآخر حركة، وعدد الصور المتتالية التي ظهرت فيها يد.
+138-140 A few small old pictures, the recorder's function, and a mark for "camera gone".
+~ بعض الصور الصغيرة السابقة ودالة التسجيل وعلامة «الكاميرا انقطعت».
+141-142 `stop` tells the thread to end. `new` wakes up the main program when a new picture is there.
+~ المتغير `stop` يطلب من الخيط التوقف، و`new` ينبّه البرنامج الرئيسي عند وصول صورة جديدة.
+143-144 Start the thread. `daemon=True` means it ends together with the program.
+~ نشغّل الخيط. القيمة `daemon=True` معناها أنه ينتهي مع البرنامج.
+
+## Eyes: the reading loop ~ Eyes: حلقة القراءة
+146-149 `_run` repeats until it is told to stop, or 30 readings in a row have failed.
+~ الدالة `_run` تكرر حتى نطلب التوقف أو تفشل 30 قراءة متتالية.
+150-153 A good picture: make it 640×480 and look at it.
+~ صورة سليمة: نجعلها 640×480 وننظر فيها.
+154-156 A bad one: count it and wait a moment.
+~ صورة تالفة: نعدّها وننتظر لحظة.
+157-160 At the end, say that the camera is gone and wake up anyone who is waiting.
+~ في النهاية نعلن أن الكاميرا انقطعت وننبّه من ينتظر.
+
+## Eyes: looking at one picture ~ Eyes: فحص صورة واحدة
+162-163 `_look` checks each new picture. Note the time.
+~ الدالة `_look` تفحص كل صورة جديدة. نسجل الوقت.
+164-165 A tiny grey copy; keep it together with the last three.
+~ نسخة رمادية صغيرة جدًا نحتفظ بها مع آخر ثلاث نسخ.
+166-167 If more than 0.4% of the pixels changed clearly, something moved: note the time.
+~ لو تغيّر أكثر من 0.4% من البكسلات بوضوح فقد تحرك شيء: نسجل الوقت.
+168 Look for a hand, if the empty table is known.
+~ نبحث عن يد لو كنا نعرف الطاولة الفارغة.
+169-171 Count the pictures with a hand. Only two in a row count, so one blurred picture can't stop the arm.
+~ نعدّ الصور التي بها يد. لا نعتبرها يدًا إلا مرتين متتاليتين، حتى لا توقف صورة مهزوزة الذراع.
+172-173 No hand for more than 1 second: clear it.
+~ لا توجد يد لأكثر من ثانية: نلغيها.
+174-176 Give the picture to the recorder if there is one.
+~ نعطي الصورة لأداة التسجيل لو كانت تعمل.
+177-179 Store the picture, count up, and wake up the main program. `with self.new` makes sure both threads don't touch it at the same moment.
+~ نخزن الصورة ونزيد العداد وننبّه البرنامج الرئيسي. السطر `with self.new` يمنع الخيطين من استخدامها في نفس اللحظة.
+
+## Eyes: helpers ~ Eyes: دوال مساعدة
+181-185 `next` waits (5 s at most) for a picture newer than the one we already have.
+~ الدالة `next` تنتظر (5 ثوانٍ كحد أقصى) صورة أحدث من التي لدينا.
+187-190 `learn` stores the picture of the empty table.
+~ الدالة `learn` تخزن صورة الطاولة الفارغة.
+192-197 `follow` slowly adapts the stored table to the light of the day. The description explains why the whole picture has to follow.
+~ الدالة `follow` تعدّل الصورة المخزنة ببطء حسب الإضاءة. الوصف يشرح لماذا يجب أن تتبعها الصورة كلها.
+198-199 How much brighter or darker is the new picture, per colour?
+~ كم أصبحت الصورة الجديدة أفتح أو أغمق لكل لون؟
+200-201 Move only a small part of the way there (`** 0.05`).
+~ نتحرك جزءًا صغيرًا فقط من الطريق (`** 0.05`).
+202-203 Mix in 5% of the new picture, only at places without blocks (`where`).
+~ نخلط 5% من الصورة الجديدة فقط في الأماكن الخالية من المكعبات (`where`).
+204 Make the normal picture again from the decimals.
+~ نصنع الصورة العادية من الأرقام العشرية.
+206-213 `not_a_hand`: you pressed b to say "that is no hand". Copy this spot into the empty table and clear the alarm.
+~ الدالة `not_a_hand`: ضغطت b لتقول «هذه ليست يدًا». ننسخ هذا المكان إلى الطاولة الفارغة ونلغي الإنذار.
+215-216 `quiet`: has nothing moved for 0.8 s?
+~ الدالة `quiet`: هل لم يتحرك شيء لمدة 0.8 ثانية؟
+218-220 `close`: ask the thread to stop and wait for it.
+~ الدالة `close`: نطلب من الخيط التوقف وننتظره.
+
+## Window: the video window and its keys ~ Window: نافذة الفيديو ومفاتيحها
+223-225 The class that shows the video.
+~ الكلاس الذي يعرض الفيديو.
+227-230 All switches start as False: pause, quit, learn again, go.
+~ كل المفاتيح تبدأ بالقيمة False: إيقاف، خروج، إعادة التعلم، ابدأ.
+232-234 `show`: which text do we write at the top? If paused, say so.
+~ الدالة `show`: ما النص الذي نكتبه في الأعلى؟ لو متوقفة نذكر ذلك.
+235-238 If there is a hand, draw a pink box around it and say "waiting".
+~ لو توجد يد نرسم مربعًا ورديًا حولها ونكتب أننا ننتظر.
+239-240 Write the text twice: thick black, then yellow on top. So it can be read on any background.
+~ نكتب النص مرتين: أسود سميك ثم أصفر فوقه، ليُقرأ على أي خلفية.
+241-242 Show the picture and check the keys.
+~ نعرض الصورة ونفحص المفاتيح.
+244-253 `keys`: q quits, p pauses or goes on, b learns again, g says go.
+~ الدالة `keys`: المفتاح q للخروج وp للإيقاف والاستكمال وb لإعادة التعلم وg للبدء.
+
+## hold(): the safety question ~ hold(): سؤال الأمان
+255-256 The arm calls `hold()` again and again during each move. True means "stop".
+~ الذراع تستدعي `hold()` باستمرار أثناء كل حركة. القيمة True معناها «قف».
+257-259 If there is a new picture, show it, so the video stays alive while the arm moves.
+~ لو توجد صورة جديدة نعرضها حتى يستمر الفيديو أثناء حركة الذراع.
+260-262 b was pressed while it thinks there is a hand: it is not a hand.
+~ تم ضغط b وهو يظن أن هناك يدًا: إذن ليست يدًا.
+263 Stop if you pressed p or if a hand is in view.
+~ نتوقف لو ضغطت p أو لو ظهرت يد.
+
+## Recorder: saving what happened ~ Recorder: تسجيل ما حدث
+266-267 Used only with `--record`. It helps to see why a pick failed.
+~ يُستخدم فقط مع `--record`. يساعد على معرفة سبب فشل الالتقاط.
+269-274 Make the folder, prepare empty lists and note the start time.
+~ ننشئ المجلد ونجهز قوائم فارغة ونسجل وقت البداية.
+276-278 `@property` lets us read it like a value. It passes on the real arm's count.
+~ العلامة `@property` تسمح بقراءتها كقيمة عادية. تنقل عداد الذراع الحقيقية.
+280-284 Pretends to be the arm: pass the move on, and write down when it started, when it ended and its name.
+~ يتصرف كأنه الذراع: يمرر الحركة ويسجل وقت بدايتها ونهايتها واسمها.
+286-287 The same for one servo.
+~ نفس الشيء لسيرفو واحد.
+289-295 Gets every camera picture and saves every second one, small, with the time in its name.
+~ يستقبل كل صور الكاميرا ويحفظ صورة من كل اثنتين بحجم صغير ووقتها في الاسم.
+297-299 At the start of `with`: connect to the eyes.
+~ عند بداية `with`: نتصل بالعيون.
+301-303 At the end: wait 0.5 s for the last pictures, then disconnect.
+~ عند النهاية: ننتظر 0.5 ثانية لآخر الصور ثم نفصل.
+
+## Recorder: the overview sheet ~ Recorder: ورقة الملخص
+305-310 `tile` makes one small picture with a black title bar.
+~ الدالة `tile` تصنع صورة صغيرة عليها شريط عنوان أسود.
+311 The first tile is what the camera saw before the pick.
+~ أول صورة هي ما رأته الكاميرا قبل الالتقاط.
+312-315 One tile for each move: the last picture from before that move ended.
+~ صورة لكل حركة: آخر صورة قبل انتهاء هذه الحركة.
+316-317 One more for the end.
+~ صورة إضافية للنهاية.
+318-319 Fill up with black tiles until the number can be divided by 4.
+~ نكمل بصور سوداء حتى يقبل العدد القسمة على 4.
+320-321 Join them in rows of four and save `sheet.jpg`.
+~ نضعها في صفوف من أربع ونحفظ `sheet.jpg`.
+322-327 Write `moves.txt`: a table with the times, the step names and the servo numbers.
+~ نكتب `moves.txt`: جدول بالأوقات وأسماء الخطوات وأرقام السيرفوهات.
+
+## Drawing the reachable area ~ رسم المنطقة المتاحة
+330-333 Put a "rubber band" around the calibration points.
+~ نلف «رباطًا مطاطيًا» حول نقاط المعايرة.
+334-337 Draw it as small pink dots along each side. This is the dotted line in the video.
+~ نرسمه كنقاط وردية صغيرة على كل ضلع. هذا هو الخط المنقط في الفيديو.
+
+## main(): getting ready ~ main(): التجهيز
+340-342 Read the options from the command line.
+~ نقرأ الخيارات من سطر الأوامر.
+343-344 Load the calibration and the poses.
+~ نحمّل المعايرة والأوضاع.
+345-351 If something is missing, list it and stop before the arm moves.
+~ لو شيء ناقص نعرضه ونتوقف قبل أن تتحرك الذراع.
+352 Use the camera number you typed, or the saved one.
+~ نستخدم رقم الكاميرا المكتوب أو المحفوظ.
+353-355 Print the help; load the work area and the smallest size.
+~ نطبع المساعدة ونحمّل منطقة العمل وأصغر حجم.
+356-360 Find the camera that sees the white table. None: stop, and the arm stays where it is.
+~ نبحث عن الكاميرا التي ترى الطاولة البيضاء. لا توجد: نتوقف وتبقى الذراع مكانها.
+361-366 Connect to the arm. If that fails, let go of the camera and explain.
+~ نتصل بالذراع. لو فشل نترك الكاميرا ونشرح السبب.
+367-370 Warn that the arm will move, and tell you if the Arduino has the older program.
+~ نحذر أن الذراع ستتحرك، ونخبرك لو كان الأردوينو عليه البرنامج الأقدم.
+371-372 A short helper for "is this pixel inside the area?". The eyes are not open yet.
+~ دالة قصيرة لسؤال «هل هذا البكسل داخل المنطقة؟». والعيون لم تُفتح بعد.
+373-377 Go home, start the eyes and the window, and connect the safety question `hold` to the arm.
+~ نذهب للبداية ونشغّل العيون والنافذة ونربط سؤال الأمان `hold` بالذراع.
+378-379 Counters: the last picture we saw, how long the blocks lay still, where they were, and the misses.
+~ عدادات: آخر صورة رأيناها، وكم ثبتت المكعبات، وأين كانت، والمحاولات الفاشلة.
+
+## main(): look and learn ~ main(): انظر وتعلّم
+380-384 The main loop. Get the next picture; stop if the camera is gone.
+~ الحلقة الرئيسية. نأخذ الصورة التالية ونتوقف لو انقطعت الكاميرا.
+385-387 b was pressed: forget the empty table.
+~ تم ضغط b: ننسى الطاولة الفارغة.
+388-396 We don't know the empty table yet: wait until nothing moves, then learn it. If a hand is in the way, say so.
+~ لا نعرف الطاولة الفارغة بعد: ننتظر حتى لا يتحرك شيء ثم نتعلمها. لو توجد يد نذكر ذلك.
+397-398 Show the picture and start the loop again.
+~ نعرض الصورة ونبدأ الحلقة من جديد.
+400 Find all the objects.
+~ نجد كل القطع.
+401-402 Ignore what touches the border outside the dotted line: those are blocks already in a bowl.
+~ نتجاهل ما يلمس الحافة خارج الخط المنقط: هذه مكعبات موجودة بالفعل في طبق.
+403-408 When it is calm, adapt the stored table a little, but leave out 60 pixels around each block.
+~ عند الهدوء نعدّل الطاولة المخزنة قليلًا، لكن نستثني 60 بكسل حول كل مكعب.
+
+## main(): decide ~ main(): القرار
+409-412 Are the blocks in the same places as before? Then count up, otherwise start again at 0.
+~ هل المكعبات في نفس الأماكن السابقة؟ نزيد العداد، وإلا نبدأ من 0.
+413-415 A hand, or something big reaching in from the edge: wait.
+~ يد أو شيء كبير داخل من الحافة: ننتظر.
+416-417 No blocks: forget all the misses.
+~ لا توجد مكعبات: ننسى كل المحاولات الفاشلة.
+418-419 Not still for long enough.
+~ لم تثبت لفترة كافية.
+420-422 Everything is still. Forget misses at places where no block lies any more.
+~ كل شيء ثابت. ننسى المحاولات الفاشلة في الأماكن التي لم يعد فيها مكعب.
+423 Choose the next block.
+~ نختار المكعب التالي.
+424-429 Make the text for the screen: colour and place in mm, or the reason why not.
+~ نجهز نص الشاشة: اللون والمكان بالملليمتر أو سبب عدم الالتقاط.
+430-433 Draw the boxes and the dotted line, and a white ring around the next block.
+~ نرسم المربعات والخط المنقط ودائرة بيضاء حول المكعب التالي.
+434-437 Show it. If nothing is ready, or we are paused, or `--manual` waits for g: go round again.
+~ نعرضه. لو لا شيء جاهز أو متوقفون أو `--manual` ينتظر g: نعيد الدورة.
+
+## main(): pick it ~ main(): الالتقاط
+439-441 Take the chosen block apart and print what will happen.
+~ نستخرج بيانات المكعب المختار ونطبع ما سيحدث.
+442-447 Without recording: run `cycle`. Keep the error, if there is one.
+~ بدون تسجيل: نشغّل `cycle` ونحتفظ بالخطأ لو حدث.
+448-451 With recording: make a folder name from the time and the colour.
+~ مع التسجيل: نصنع اسم مجلد من الوقت واللون.
+452-458 Run the same cycle through the recorder, then save the overview.
+~ نشغّل نفس الدورة من خلال أداة التسجيل ثم نحفظ الملخص.
+459-461 An error: say it and stop the program.
+~ خطأ: نذكره ونوقف البرنامج.
+462-466 Dropped: count one try for this place. If the place is empty in the next picture, the count is forgotten, so only a real miss stays.
+~ تم الإسقاط: نحسب محاولة لهذا المكان. لو ظهر المكان فارغًا في الصورة التالية يُنسى العدد، فلا تبقى إلا المحاولة الفاشلة فعلًا.
+467-468 Interrupted by a hand: look again.
+~ قاطعتنا يد: ننظر من جديد.
+469-470 Start fresh with a new picture. When you quit, return 0.
+~ نبدأ من جديد بصورة جديدة. وعند الخروج نرجّع 0.
+
+## Cleaning up ~ التنظيف في النهاية
+471-477 `finally` always runs, even after an error: close the eyes, the arm, the camera and the window.
+~ الكلمة `finally` تعمل دائمًا حتى بعد الخطأ: نغلق العيون والذراع والكاميرا والنافذة.
+480-481 Start `main` when you run `python kin_sort.py`.
+~ نشغّل `main` عند كتابة `python kin_sort.py`.

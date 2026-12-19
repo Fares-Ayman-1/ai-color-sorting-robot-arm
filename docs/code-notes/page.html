@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en" data-lang="both">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>The robot arm code, line by line · شرح الكود سطرًا بسطر</title>
+<meta name="description" content="Every file of the colour-sorting robot arm, explained line by line in English and Arabic.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sora:wght@600;700&family=Hanken+Grotesk:wght@400;600&family=JetBrains+Mono:wght@400;500&family=IBM+Plex+Sans+Arabic:wght@400;600&display=swap">
+<style>
+/* Made by docs/code-notes/build.py - edit the notes there, not this file. */
+:root{--navy:#0C1733;--cream:#F5F1EA;--gold:#D3AE6C;--goldb:#E3C58A;--line:#E5DFD0;--mute:rgba(12,23,51,.68);--soft:#FBF8F2;--bar:60px}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:calc(var(--bar) + 20px)}
+body{margin:0;background:var(--cream);color:var(--navy);font:17px/1.6 "Hanken Grotesk",system-ui,sans-serif;overflow-wrap:break-word}
+h1,h2,h3,p,ol,ul,dl,dd,pre{margin:0;padding:0}
+ol,ul{list-style:none}
+h1,h2,h3,.fname,.brand{font-family:Sora,"Hanken Grotesk",sans-serif;font-weight:600}
+h2{font-size:clamp(26px,3vw,38px);line-height:1.08;letter-spacing:-.035em}
+h3{font-size:22px;line-height:1.2;letter-spacing:-.025em}
+[lang=ar],h2.ar,h3.ar{font-family:"IBM Plex Sans Arabic",Tahoma,sans-serif;letter-spacing:0;line-height:1.75}
+h2.ar{font-size:clamp(24px,2.7vw,34px);line-height:1.4}h3.ar{font-size:21px;line-height:1.5}
+a{color:inherit;text-decoration-color:var(--gold);text-decoration-thickness:2px;text-underline-offset:3px}
+:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
+code{font:500 .86em "JetBrains Mono",ui-monospace,monospace;background:#EFE8DA;border-radius:6px;padding:.12em .4em;overflow-wrap:anywhere;unicode-bidi:isolate}
+/* top */
+.hero{color:var(--cream);padding-block:clamp(28px,4vw,56px);background:radial-gradient(100% 85% at 78% 38%,rgba(42,72,145,.31),transparent 54%),linear-gradient(135deg,#060D1E 0%,#091631 55%,#0A1B3C 100%)}
+.wrap{max-width:1240px;margin-inline:auto;padding-inline:clamp(16px,4vw,48px)}
+.brand{display:inline-block;font-size:20px;letter-spacing:-.03em;text-decoration:none;margin-block-end:clamp(20px,3vw,40px)}
+.brand b{font-weight:700;color:var(--gold)}
+h1{font-size:clamp(34px,5vw,60px);line-height:1;letter-spacing:-.045em}
+h1.ar{font-size:clamp(30px,4.3vw,52px);line-height:1.3}
+.hero p{color:rgba(245,241,234,.72)}
+.bar{position:sticky;inset-block-start:0;z-index:5;background:var(--navy);color:var(--cream);border-block-end:1px solid #3C507E}
+.bar .wrap{display:flex;align-items:center;gap:16px;min-height:var(--bar)}
+.bar nav{flex:1;overflow-x:auto;scrollbar-width:thin;scrollbar-color:#3C507E transparent}.bar li{flex:none}
+.bar ul{display:flex;gap:6px;padding-block:8px}
+.bar nav a{display:flex;align-items:center;gap:7px;min-height:44px;padding-inline:11px;border-radius:999px;white-space:nowrap;text-decoration:none;font:500 13px "JetBrains Mono",monospace}
+.bar nav a b{color:var(--gold);font-weight:500}
+.bar nav a:hover{background:#16275A}
+.bar nav a[aria-current]{background:var(--gold);color:var(--navy)}.bar nav a[aria-current] b{color:inherit}
+.langs{display:flex;flex:none;border:1px solid #3C507E;border-radius:999px;padding:3px}
+.langs button{min-height:38px;min-width:44px;padding-inline:13px;border:0;border-radius:999px;background:none;color:inherit;font:600 14px "Hanken Grotesk","IBM Plex Sans Arabic",sans-serif;cursor:pointer}
+.langs button[aria-pressed=true]{background:var(--gold);color:var(--navy)}
+/* two languages side by side */
+.pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px clamp(20px,3vw,44px);align-items:start}
+.pair .en{grid-column:1}.pair .ar{grid-column:2}
+[data-lang=en] .ar,[data-lang=ar] .en{display:none}
+[data-lang=en] .pair,[data-lang=ar] .pair{grid-template-columns:minmax(0,1fr)}
+[data-lang=ar] .pair .ar{grid-column:1}
+[data-lang=en] .pair>p,[data-lang=ar] .pair>p{max-width:80ch}
+[data-lang=ar] .pair>p{justify-self:end}
+.lead{margin-block-start:14px;color:var(--mute)}
+/* files */
+main{padding-block:clamp(28px,4vw,56px) 80px}
+.js .file{display:none}.js .file.on{display:block}
+.file+.file{margin-block-start:80px}.js .file+.file{margin-block-start:0}
+.fname{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;font:500 15px "JetBrains Mono",monospace;margin-block-end:18px}
+.fname span{display:grid;place-items:center;width:32px;height:32px;border-radius:50%;background:var(--gold)}
+.fname small{font-size:13px;color:var(--mute)}
+.toc{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,330px),1fr));gap:8px;margin-block-start:24px}
+.toc a{display:grid;gap:2px;height:100%;padding:10px 16px;background:#fff;border:1px solid var(--line);border-radius:14px;text-decoration:none;font-size:15px;line-height:1.4}
+.toc a:hover,.fcard:hover{border-color:var(--gold)}
+.toc .ar{font-size:14.5px;color:var(--mute);line-height:1.6}
+.block{background:#fff;border:1px solid var(--line);border-radius:22px;padding:clamp(16px,2.4vw,32px);margin-block-start:28px;box-shadow:0 18px 40px -32px rgba(12,23,51,.3)}
+.block>.pair:first-child{padding-block-end:18px;border-block-end:2px solid var(--gold);margin-block-end:20px}
+.row{padding-block:14px}.row+.row{border-block-start:1px solid var(--line)}
+pre{background:var(--navy);color:var(--cream);border-radius:12px;padding:11px 0;overflow-x:auto;scrollbar-width:thin;scrollbar-color:#3C507E transparent;font:400 13.5px/1.65 "JetBrains Mono",ui-monospace,monospace;text-align:left;margin-block-end:12px;tab-size:4}
+pre span{display:block;width:max-content;min-width:100%;padding-inline-end:18px;min-height:1.65em}
+pre span::before{content:attr(data-n);position:sticky;left:0;display:inline-block;width:46px;padding-inline-end:12px;margin-inline-end:8px;text-align:right;color:#8E9ABB;background:var(--navy);user-select:none}
+pre i{font-style:normal}.k{color:var(--goldb)}.s{color:#8FE0BB}.c{color:#A3AECB}.n{color:#B4C8FF}
+/* start page */
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:12px;margin-block-start:24px}
+.fcard{display:block;height:100%;padding:16px 18px;background:#fff;border:1px solid var(--line);border-radius:16px;text-decoration:none;line-height:1.45}
+.fcard b{display:block;font:500 14px "JetBrains Mono",monospace;margin-block-end:8px}
+.fcard .pair{grid-template-columns:minmax(0,1fr);gap:4px}.fcard .pair .ar{grid-column:1;color:var(--mute)}
+.steps{counter-reset:s;display:grid;gap:16px}
+.steps li{display:grid;grid-template-columns:215px minmax(0,1fr);gap:8px 20px;align-items:start}
+.tag{justify-self:start;font:500 13px/1.4 "JetBrains Mono",monospace;background:var(--gold);border-radius:999px;padding:7px 14px;text-decoration:none;white-space:nowrap}
+.tag::before{counter-increment:s;content:counter(s) " · "}
+.signs>div{display:grid;grid-template-columns:230px minmax(0,1fr);gap:8px 20px;padding-block:12px}
+.signs>div+div{border-block-start:1px solid var(--line)}
+.pager{display:none;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-block-start:36px}.js .pager{display:flex}
+.pager a{display:inline-flex;align-items:center;min-height:48px;padding-inline:24px;border-radius:999px;font-weight:600;text-decoration:none;border:1px solid rgba(12,23,51,.28)}
+.pager a:last-child{background:var(--gold);border-color:var(--gold);margin-inline-start:auto}
+.pager a[hidden]{display:none}
+@media(max-width:760px){
+ .pair{grid-template-columns:minmax(0,1fr);gap:10px}.pair .ar{grid-column:1}
+ .bar .wrap{flex-direction:column;align-items:stretch;gap:0;padding-block:6px}.langs{align-self:center}
+ :root{--bar:122px}
+ .steps li,.signs>div{grid-template-columns:minmax(0,1fr)}
+ pre{font-size:12.5px}pre span::before{width:38px;padding-inline-end:8px}
+ .block{border-radius:18px}
+}
+</style>
+</head>
+<body>
+<header class="hero"><div class="wrap">
+<a class="brand" href="explainer.html" dir="ltr">Quantro <b>AI</b></a>
+<div class="pair"><h1 class="en" lang="en" dir="ltr">The code, line by line.</h1><h1 class="ar" lang="ar" dir="rtl">الكود سطرًا بسطر.</h1></div>
+<div class="pair lead"><p class="en" lang="en" dir="ltr">Every file of the colour-sorting robot arm, explained in simple words.</p><p class="ar" lang="ar" dir="rtl">كل ملفات الذراع الآلية التي تفرز الألوان، مشروحة بكلمات بسيطة.</p></div>
+</div></header>
+<div class="bar"><div class="wrap">
+<nav aria-label="Files"><ul dir="ltr"><li><a href="#start">Start</a></li>{{NAV}}</ul></nav>
+<div class="langs" role="group" aria-label="Language · اللغة" dir="ltr"><button data-set="both" aria-pressed="true">Both</button><button data-set="en" aria-pressed="false">English</button><button data-set="ar" aria-pressed="false" lang="ar">العربية</button></div>
+</div></div>
+<main class="wrap">
+{{START}}
+{{FILES}}
+<nav class="pager" aria-label="Previous and next file" dir="ltr"><a id="prev" href="#start"></a><a id="next" href="#f1"></a></nav>
+</main>
+<script>
+(() => {
+  const root = document.documentElement, files = [...document.querySelectorAll('.file')];
+  const links = [...document.querySelectorAll('.bar nav a')], names = links.map(a => a.lastChild.textContent.trim());
+  root.classList.add('js');
+  let shown = null;
+  function show() {
+    const id = location.hash.slice(1), target = id && document.getElementById(id);
+    const file = (target && target.closest('.file')) || files[0], i = files.indexOf(file), changed = file !== shown;
+    files.forEach(f => f.classList.toggle('on', f === file));
+    links.forEach((a, j) => j === i ? a.setAttribute('aria-current', 'true') : a.removeAttribute('aria-current'));
+    [['prev', i - 1, '← '], ['next', i + 1, '']].forEach(([k, j, arrow]) => {
+      const a = document.getElementById(k); a.hidden = !files[j];
+      if (files[j]) { a.href = '#' + files[j].id; a.textContent = arrow + names[j] + (k === 'next' ? ' →' : ''); }
+    });
+    const strip = links[i].closest('nav');
+    strip.scrollLeft = links[i].offsetLeft - strip.offsetLeft - 40;
+    if (target && (target !== file || shown || i)) target.scrollIntoView();
+    if (changed) shown = file;
+  }
+  addEventListener('hashchange', show);
+  const buttons = [...document.querySelectorAll('[data-set]')];
+  function lang(v) {
+    root.dataset.lang = v; root.lang = v === 'ar' ? 'ar' : 'en';
+    buttons.forEach(b => b.setAttribute('aria-pressed', b.dataset.set === v));
+    try { localStorage.setItem('code-lang', v); } catch (e) {}
+  }
+  buttons.forEach(b => b.addEventListener('click', () => {
+    // keep the line being read in place when the other language disappears
+    const row = [...document.querySelectorAll('.file.on .row, .file.on .fhead')].find(r => r.getBoundingClientRect().bottom > 130);
+    const y = row && row.getBoundingClientRect().top;
+    lang(b.dataset.set);
+    if (row && scrollY > 300) scrollBy(0, row.getBoundingClientRect().top - y);
+  }));
+  try { const v = localStorage.getItem('code-lang'); if (['en', 'ar'].includes(v)) lang(v); } catch (e) {}
+  show();
+})();
+</script>
+</body>
+</html>

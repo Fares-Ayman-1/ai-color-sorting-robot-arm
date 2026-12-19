@@ -1,0 +1,282 @@
+# servo_control/servo_control.ino
+T The muscles: the program inside the Arduino ~ العضلات: البرنامج الموجود داخل الأردوينو
+> This runs on the Arduino Uno. It waits for short text commands from the laptop (for example `1 90`) and turns them into electrical pulses that move the servos. It knows nothing about cameras or colours. It is written in C++.
+< هذا البرنامج يعمل على لوحة Arduino Uno. ينتظر أوامر نصية قصيرة من اللابتوب (مثل `1 90`) ويحوّلها إلى نبضات كهربائية تحرّك السيرفوهات. لا يعرف شيئًا عن الكاميرا أو الألوان. وهو مكتوب بلغة C++.
+
+## The help text at the top ~ نص الشرح في أول الملف
+1-17 Lines that start with `//` are comments: the Arduino ignores them, they are for people. They list every command this program understands: move one servo, `off`, `speed`, `limit`, `pulse`, `show`, `m` (move many together), `!` (pause) and `~` (go on).
+~ السطور التي تبدأ بـ `//` تعليقات: الأردوينو يتجاهلها، وهي مكتوبة للإنسان. تعرض كل الأوامر التي يفهمها البرنامج: تحريك سيرفو واحد، `off`، `speed`، `limit`، `pulse`، `show`، و`m` (تحريك عدة سيرفوهات معًا)، و`!` (إيقاف مؤقت)، و`~` (استكمال).
+
+## Libraries and settings ~ المكتبات والإعدادات
+18 Loads the `Wire` library. It speaks I2C, the two-wire language between the Uno and the PCA9685 servo board.
+~ يحمّل مكتبة `Wire`. هي المسؤولة عن I2C، وهي لغة التواصل بسلكين بين الأردوينو ولوحة السيرفو PCA9685.
+19 Loads the `EEPROM` library: a small memory that keeps its data when the power is off.
+~ يحمّل مكتبة `EEPROM`: ذاكرة صغيرة تحتفظ بالبيانات حتى بعد فصل الكهرباء.
+21 The I2C address of the PCA9685 board. `0x40` is its factory address.
+~ عنوان لوحة PCA9685 على خط I2C. القيمة `0x40` هي عنوانها من المصنع.
+22 A number for the board's clock that gives about 50 pulses per second, the rhythm that servos expect.
+~ رقم يضبط ساعة اللوحة لتعطي حوالي 50 نبضة في الثانية، وهو الإيقاع الذي يحتاجه السيرفو.
+23 The shortest and longest pulse we ever send, in microseconds (µs). The pulse length decides the servo's angle.
+~ أقصر وأطول نبضة نرسلها، بالميكروثانية. طول النبضة هو الذي يحدد زاوية السيرفو.
+24 At most 8 servos in one `m` command.
+~ الحد الأقصى 8 سيرفوهات في أمر `m` الواحد.
+25 During a smooth move, update the servos every 10 ms. No move may be faster than 250 ms.
+~ أثناء الحركة الناعمة نحدّث السيرفوهات كل 10 ملّي ثانية، ولا توجد حركة أسرع من 250 ملّي ثانية.
+26 Makes a small box called `Cal` that holds two numbers for one servo: its minimum and maximum pulse.
+~ ينشئ صندوقًا صغيرًا اسمه `Cal` يحمل رقمين لكل سيرفو: أقل نبضة وأكبر نبضة.
+27 Sixteen of those boxes, one for each channel of the board.
+~ ستة عشر صندوقًا من هذا النوع، واحد لكل قناة في اللوحة.
+28 The pulse that each channel is sending now. 0 means "we don't know".
+~ النبضة التي ترسلها كل قناة الآن. القيمة 0 معناها «لا نعرف».
+29 The speed: how many µs to move in each step. 4 is the normal speed.
+~ السرعة: كم ميكروثانية نتحرك في كل خطوة. القيمة 4 هي السرعة العادية.
+30 Is the arm paused? `!` makes it true and `~` makes it false.
+~ هل الذراع متوقفة مؤقتًا؟ الرمز `!` يجعلها true والرمز `~` يجعلها false.
+31 A pause is not a sudden stop: the arm slows down over 200 ms.
+~ الإيقاف المؤقت ليس مفاجئًا: الذراع تبطئ تدريجيًا خلال 200 ملّي ثانية.
+
+## Talking to the PCA9685 board ~ التحدث مع لوحة PCA9685
+33 `writeReg`: opens a message to the board, sends a register number (an address inside the chip) and a value, and closes the message.
+~ الدالة `writeReg`: تفتح رسالة إلى اللوحة، وترسل رقم السجل (مكان داخل الشريحة) والقيمة، ثم تغلق الرسالة.
+34 `readReg`: the opposite. It asks the board for the value in one register.
+~ الدالة `readReg`: العكس. تسأل اللوحة عن القيمة الموجودة في سجل معيّن.
+35 Tells the board which register we want.
+~ يخبر اللوحة أي سجل نريد.
+36 Asks for 1 byte back.
+~ يطلب بايت واحدًا كرد.
+37 If a byte came, return it; if not, return 0. The form `a ? b : c` means "if a then b, else c".
+~ إذا وصل البايت نرجّعه، وإذا لم يصل نرجّع 0. الصيغة `a ? b : c` معناها «لو a صحيح خذ b وإلا خذ c».
+38 End of the function.
+~ نهاية الدالة.
+39 Comment: the next function finds the pulse a channel is sending right now.
+~ تعليق: الدالة التالية تعرف النبضة التي ترسلها القناة الآن.
+40 `readPulse` takes a channel number `c`.
+~ الدالة `readPulse` تأخذ رقم القناة `c`.
+41 Each channel has 4 registers, and the first channel starts at `0x06`. So channel `c` starts at `0x06 + 4 * c`.
+~ كل قناة لها 4 سجلات، وأول قناة تبدأ عند `0x06`. إذن القناة `c` تبدأ عند `0x06 + 4 * c`.
+42 Asks for those 4 bytes. If we don't get 4, answer 0 (unknown).
+~ يطلب الأربعة بايتات. لو لم تصل كلها نرجّع 0 (غير معروف).
+43 Reads the four bytes: when the pulse switches on (low and high part) and when it switches off (low and high part).
+~ يقرأ الأربعة بايتات: متى تبدأ النبضة (جزء منخفض وجزء مرتفع) ومتى تنتهي (جزء منخفض وجزء مرتفع).
+44 A special bit says "always on" or "always off". In that case there is no normal pulse, so answer 0.
+~ توجد بت خاصة معناها «شغّال دائمًا» أو «مطفأ دائمًا». في هذه الحالة لا توجد نبضة عادية، فنرجّع 0.
+45 Joins the high and low parts into whole numbers. `<< 8` moves the high part 8 bits to the left, and `|` puts the two together.
+~ يدمج الجزء المرتفع والمنخفض في رقم واحد. العلامة `<< 8` تزيح الجزء المرتفع 8 خانات لليسار، والعلامة `|` تضمهما معًا.
+46 If it ends before it starts, it isn't a valid pulse.
+~ لو النهاية قبل البداية فهذه ليست نبضة صحيحة.
+47 Converts the board's ticks to microseconds. One cycle is 20,000 µs, divided into 4,096 ticks. The `+ 2048` makes the division round to the nearest number.
+~ يحوّل وحدات اللوحة إلى ميكروثانية. الدورة الواحدة 20,000 ميكروثانية مقسومة على 4096 جزءًا. إضافة `2048` تجعل القسمة تقرّب لأقرب رقم.
+48 Returns it only when it is between 400 and 2600; otherwise 0.
+~ يرجّع القيمة فقط إذا كانت بين 400 و2600، وإلا يرجّع 0.
+49 End of the function.
+~ نهاية الدالة.
+
+## Sending a pulse, and switching a servo off ~ إرسال نبضة، وإطفاء سيرفو
+51 `rawPulse`: send a pulse of `us` microseconds to channel `c` immediately.
+~ الدالة `rawPulse`: أرسل نبضة طولها `us` ميكروثانية إلى القناة `c` فورًا.
+52 The opposite of line 47: microseconds to ticks, rounded to the nearest one.
+~ عكس السطر 47: من ميكروثانية إلى وحدات اللوحة، مع التقريب.
+53 Opens the message to the board.
+~ يفتح الرسالة إلى اللوحة.
+54 Goes to this channel's first register and says: start the pulse at tick 0.
+~ يذهب إلى أول سجل للقناة ويقول: ابدأ النبضة من الصفر.
+55 Says where the pulse ends: first the low 8 bits, then the high bits.
+~ يحدد نهاية النبضة: أول 8 بتات منخفضة ثم البتات المرتفعة.
+56-57 Sends the message. End of the function.
+~ يرسل الرسالة. نهاية الدالة.
+58 `chOff`: switch a channel off. The servo becomes limp (it holds no position).
+~ الدالة `chOff`: إطفاء قناة. السيرفو يصبح مرتخيًا ولا يمسك وضعه.
+59-61 The same kind of message, but the last byte `0x10` sets the "always off" bit.
+~ نفس نوع الرسالة، لكن آخر بايت `0x10` يفعّل بت «مطفأ دائمًا».
+62-63 Remember that the position is now unknown. End.
+~ نتذكر أن الوضع أصبح غير معروف. نهاية الدالة.
+
+## Moving one servo ~ تحريك سيرفو واحد
+64 `moveTo`: move channel `c` to the pulse `us`, step by step.
+~ الدالة `moveTo`: تحريك القناة `c` إلى النبضة `us` خطوة بخطوة.
+65 `constrain` keeps the number between 400 and 2600, so a wrong number cannot damage the servo.
+~ الأمر `constrain` يحصر الرقم بين 400 و2600، حتى لا يؤذي رقم خاطئ السيرفو.
+66 If we don't know where the servo is, we can't go step by step, so go straight there.
+~ لو لا نعرف مكان السيرفو فلا يمكن التحرك بالتدريج، فنذهب مباشرة.
+67 Repeat until the servo reaches the target.
+~ كرّر حتى يصل السيرفو إلى الهدف.
+68 `d` is how far there is still to go. It can be negative.
+~ المتغير `d` هو المسافة الباقية، ويمكن أن تكون سالبة.
+69 If it is further than one step, take one step in the right direction; otherwise take exactly the rest.
+~ لو المسافة أكبر من خطوة نتحرك خطوة واحدة في الاتجاه الصحيح، وإلا نأخذ الباقي بالضبط.
+70 Send the new position.
+~ أرسل الوضع الجديد.
+71-73 Wait 8 ms, then do the next step. These small steps make the movement slow and calm.
+~ انتظر 8 ملّي ثانية ثم الخطوة التالية. هذه الخطوات الصغيرة تجعل الحركة هادئة.
+
+## Listening for pause and go ~ الاستماع للإيقاف والاستكمال
+75 Comment: look for `!` and `~` without removing other commands that are waiting.
+~ تعليق: ابحث عن `!` و`~` دون حذف أي أمر آخر ينتظر.
+76-77 `checkPause`: while there are characters waiting on the USB cable…
+~ الدالة `checkPause`: طالما توجد حروف منتظرة قادمة من كابل USB…
+78 `peek` looks at the next character without taking it out.
+~ الأمر `peek` ينظر إلى الحرف التالي دون أن يسحبه.
+79 `!` means pause.
+~ الرمز `!` معناه توقّف مؤقتًا.
+80 `~` means go on.
+~ الرمز `~` معناه استكمل.
+81 Any other character (except an empty line) is the start of a normal command: leave it there and stop looking.
+~ أي حرف آخر (غير السطر الفارغ) هو بداية أمر عادي: اتركه مكانه وتوقف عن البحث.
+82-83 Now take the character out, because we have used it.
+~ الآن نسحب الحرف لأننا استخدمناه.
+84-85 Answer: is the arm paused or not?
+~ الإجابة: هل الذراع متوقفة أم لا؟
+
+## Moving many servos together, smoothly ~ تحريك عدة سيرفوهات معًا بنعومة
+87-88 Comment: all servos start together, finish together, and the biggest move decides the time.
+~ تعليق: كل السيرفوهات تبدأ معًا وتنتهي معًا، وأكبر حركة هي التي تحدد الزمن.
+89 `moveMany` gets the number of servos `n`, the list of channels `ch` and the list of targets `to`.
+~ الدالة `moveMany` تأخذ عدد السيرفوهات `n` وقائمة القنوات `ch` وقائمة الأهداف `to`.
+90 `from` will hold the start positions; `maxD` the biggest distance.
+~ المصفوفة `from` ستحمل أوضاع البداية، و`maxD` أكبر مسافة.
+91 For each servo in the list:
+~ لكل سيرفو في القائمة:
+92 Keep the target inside the safe range.
+~ نبقي الهدف داخل المدى الآمن.
+93 If its position is unknown, go straight there.
+~ لو وضعه غير معروف نذهب مباشرة.
+94 Remember where it starts.
+~ نتذكر من أين يبدأ.
+95-96 Keep the biggest distance. `abs` removes the minus sign.
+~ نحتفظ بأكبر مسافة. الأمر `abs` يزيل علامة السالب.
+97 If nothing has to move, we are finished.
+~ لو لا يوجد شيء يتحرك فقد انتهينا.
+98 `T` is the time of the whole move in ms. At speed 4 it is 2.5 ms for every microsecond of distance.
+~ المتغير `T` هو زمن الحركة كلها بالملّي ثانية. عند السرعة 4 يكون 2.5 ملّي ثانية لكل ميكروثانية من المسافة.
+99 Never shorter than 250 ms.
+~ لا يقل أبدًا عن 250 ملّي ثانية.
+100-101 Comment: `e` is the move's own clock. During a pause this clock slows down to 0 and later speeds up again.
+~ تعليق: المتغير `e` هو ساعة خاصة بالحركة. عند الإيقاف تبطئ هذه الساعة حتى تقف، ثم تسرع مرة أخرى.
+102 The clock starts at 0. `rate` is its speed: 1 = normal, 0 = standing still.
+~ الساعة تبدأ من 0. المتغير `rate` هو سرعتها: 1 عادي و0 واقفة.
+103 `millis()` is the time in ms since the Arduino started.
+~ الأمر `millis()` يعطي الزمن بالملّي ثانية منذ تشغيل الأردوينو.
+104 Repeat until the clock reaches the end of the move.
+~ كرّر حتى تصل الساعة إلى نهاية الحركة.
+105 The heart of the smooth motion. `p` goes from 0 to 1 along a cosine curve: slow at the start, fast in the middle, slow at the end.
+~ قلب الحركة الناعمة. القيمة `p` تنتقل من 0 إلى 1 على منحنى جيب التمام: بطيئة في البداية، سريعة في الوسط، بطيئة في النهاية.
+106 For each servo:
+~ لكل سيرفو:
+107 Its total distance.
+~ المسافة الكلية له.
+108 Where it should be now: start + distance × `p`. The `0.5` rounds to the nearest whole number.
+~ أين يجب أن يكون الآن: البداية + المسافة × `p`. القيمة `0.5` للتقريب لأقرب رقم صحيح.
+109-110 Send it only when it has changed.
+~ نرسله فقط إذا تغيّر.
+111 Wait 10 ms.
+~ انتظر 10 ملّي ثانية.
+112-113 Measure how much real time has passed since the last round.
+~ نقيس كم مرّ من الوقت الحقيقي منذ الدورة السابقة.
+114 If paused, lower the clock's speed; otherwise raise it. It always stays between 0 and 1. This is why the arm stops softly.
+~ لو متوقفة نقلل سرعة الساعة، وإلا نزيدها، وتبقى دائمًا بين 0 و1. لهذا تتوقف الذراع بنعومة.
+115-116 Move the clock forward.
+~ نقدّم الساعة.
+117-118 At the end, send the exact targets, so no small rounding error is left.
+~ في النهاية نرسل الأهداف بالضبط حتى لا يبقى أي خطأ تقريب صغير.
+
+## setup(): runs once at the start ~ setup(): تعمل مرة واحدة عند البداية
+120 Arduino calls `setup()` one time after power-on or reset.
+~ الأردوينو ينادي `setup()` مرة واحدة بعد التشغيل أو إعادة التشغيل.
+121 Opens the USB connection to the laptop at 9600 baud. Python must use the same number.
+~ يفتح الاتصال مع اللابتوب عبر USB بسرعة 9600. يجب أن يستخدم بايثون نفس الرقم.
+122 Starts I2C.
+~ يشغّل I2C.
+123 Is the servo board already running with our settings? The Uno resets each time Python opens the port, but the board keeps its power.
+~ هل لوحة السيرفو تعمل بالفعل بإعداداتنا؟ الأردوينو يعيد التشغيل كل مرة يفتح فيها بايثون المنفذ، لكن اللوحة تظل تعمل.
+124-125 Yes: don't touch the servos, only read back where they are. So the arm doesn't jump.
+~ نعم: لا نلمس السيرفوهات، فقط نقرأ أماكنها. لذلك لا تقفز الذراع.
+126-128 No: put the board to sleep, set the 50 Hz clock (only allowed while it sleeps), then wake it up.
+~ لا: نضع اللوحة في وضع النوم، ونضبط الساعة على 50 هرتز (لا يُسمح بذلك إلا وهي نائمة)، ثم نوقظها.
+129 A short wait so the board is ready.
+~ انتظار قصير حتى تجهز اللوحة.
+130 If the memory holds our mark `0xA5`, limits were saved before: load them.
+~ لو الذاكرة فيها علامتنا `0xA5` فهذا يعني أن الحدود محفوظة من قبل: نحمّلها.
+131 Otherwise use the safe limits 1000 to 2000 µs for every channel.
+~ وإلا نستخدم حدودًا آمنة من 1000 إلى 2000 ميكروثانية لكل القنوات.
+132-133 Tells the laptop "ready". `F(...)` keeps the text in program memory and saves the small RAM.
+~ يخبر اللابتوب أنه جاهز. الصيغة `F(...)` تحفظ النص في ذاكرة البرنامج لتوفير الذاكرة الصغيرة RAM.
+
+## loop(): reading a command ~ loop(): قراءة الأمر
+135 Arduino calls `loop()` again and again, forever.
+~ الأردوينو ينادي `loop()` مرارًا وتكرارًا إلى الأبد.
+136 Nothing arrived? Go back and look again.
+~ لم يصل شيء؟ ارجع وانظر مرة أخرى.
+137 If it is only a pause or go character, handle it and go back.
+~ لو مجرد رمز إيقاف أو استكمال، نفّذه وارجع.
+138 Read text until the end of the line; `trim` removes spaces at both ends.
+~ اقرأ النص حتى نهاية السطر، والأمر `trim` يزيل المسافات من الطرفين.
+139 Ignore an empty line.
+~ تجاهل السطر الفارغ.
+140 Find the first space.
+~ ابحث عن أول مسافة.
+141 `a` is the first word, for example `m` or `1`.
+~ المتغير `a` هو أول كلمة، مثل `m` أو `1`.
+142 `b` is everything after it, for example `90`.
+~ المتغير `b` هو كل ما بعدها، مثل `90`.
+
+## Commands: show, off, limit ~ الأوامر: show و off و limit
+143-144 `show`: go through all 16 channels.
+~ الأمر `show`: يمر على كل القنوات الـ16.
+145-147 Print each channel's limits and its present pulse.
+~ يطبع حدود كل قناة ونبضتها الحالية.
+148-149 `off`: release one servo and answer "ok off".
+~ الأمر `off`: يحرر سيرفو واحدًا ويرد "ok off".
+150-152 `limit`: cut the text into three numbers: channel, minimum, maximum. `s1` and `s2` are the places of the spaces.
+~ الأمر `limit`: يقسّم النص إلى ثلاثة أرقام: القناة، الحد الأدنى، الحد الأقصى. المتغيران `s1` و`s2` مكان المسافات.
+153-155 If a number is missing or not allowed, explain the right form and do nothing.
+~ لو رقم ناقص أو غير مسموح، يشرح الصيغة الصحيحة ولا يفعل شيئًا.
+156 Keep the new limits.
+~ يحفظ الحدود الجديدة في المتغيرات.
+157 Save them in EEPROM with the mark `0xA5`, so they survive a power cut.
+~ يحفظها في EEPROM مع العلامة `0xA5` حتى تبقى بعد فصل الكهرباء.
+158 Answer "limits saved".
+~ يرد "limits saved".
+
+## Commands: pulse and m ~ الأوامر: pulse و m
+159-161 `pulse`: read a channel and a raw pulse in µs.
+~ الأمر `pulse`: يقرأ رقم القناة ونبضة مباشرة بالميكروثانية.
+162-164 Check the numbers first.
+~ يتأكد من الأرقام أولًا.
+165-166 Move, then report back.
+~ يتحرك ثم يرسل الرد.
+167-168 `m`: move many together, for example `m 0 115 1 168`. Prepare room for up to 8 servos.
+~ الأمر `m`: تحريك عدة سيرفوهات معًا، مثل `m 0 115 1 168`. نجهّز مكانًا لـ8 سيرفوهات كحد أقصى.
+169 Copy the text to a simple character list, because `strtok` needs that.
+~ ننسخ النص إلى قائمة حروف بسيطة لأن `strtok` يحتاج ذلك.
+170 `strtok` cuts out the first word (a channel).
+~ الأمر `strtok` يقطع أول كلمة (رقم القناة).
+171 As long as there is a word and still room:
+~ طالما توجد كلمة ويوجد مكان:
+172-173 Cut out the next word (the angle). No angle? Stop.
+~ نقطع الكلمة التالية (الزاوية). لا توجد زاوية؟ نتوقف.
+174 `atoi` turns text into a number.
+~ الأمر `atoi` يحوّل النص إلى رقم.
+175 A channel outside 0–15 or an angle outside 0–180: refuse the whole command.
+~ قناة خارج 0–15 أو زاوية خارج 0–180: نرفض الأمر كله.
+176 `map` turns the angle 0..180 into a pulse between this servo's own minimum and maximum.
+~ الأمر `map` يحوّل الزاوية من 0..180 إلى نبضة بين الحد الأدنى والأقصى الخاصين بهذا السيرفو.
+177-178 Take the next channel and repeat.
+~ نأخذ القناة التالية ونكرر.
+179 No pair found: explain the right form.
+~ لم نجد أي زوج: نشرح الصيغة الصحيحة.
+180-181 Move them all, and only then answer "moved". Python waits for this word.
+~ نحركها كلها، وبعد الانتهاء فقط نرد "moved". بايثون ينتظر هذه الكلمة.
+
+## Commands: speed, and a simple move ~ الأوامر: speed والحركة البسيطة
+182-183 `speed`: set the speed from 1 to 8 and answer with it.
+~ الأمر `speed`: يضبط السرعة من 1 إلى 8 ويرد بها.
+184-185 If the first word is a number, it is the simple form `channel angle`.
+~ لو أول كلمة رقم فهذه الصيغة البسيطة: القناة ثم الزاوية.
+186 Check the ranges.
+~ نتأكد من المدى المسموح.
+187 Turn the angle into a pulse and move this one servo.
+~ نحوّل الزاوية إلى نبضة ونحرك هذا السيرفو وحده.
+188 Answer, for example `ch 1 -> 90 deg`.
+~ نرد مثلًا `ch 1 -> 90 deg`.
+189-190 Anything else: "?" means "I did not understand".
+~ أي شيء آخر: العلامة "?" معناها «لم أفهم».

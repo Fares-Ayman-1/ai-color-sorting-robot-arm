@@ -1,0 +1,102 @@
+# arm_control.py
+T The remote control: moving the arm with the keyboard ~ جهاز التحكم: تحريك الذراع بلوحة المفاتيح
+> Use this to move each servo by hand and to save poses such as home and the four bowls. It runs in the terminal and needs no camera.
+< استخدم هذا البرنامج لتحريك كل سيرفو بنفسك ولحفظ الأوضاع مثل البداية والأطباق الأربعة. يعمل في نافذة الأوامر ولا يحتاج كاميرا.
+
+## Help text and imports ~ نص الشرح والاستيراد
+1-22 The description with all the keys. It is printed when the program starts.
+~ الوصف مع كل المفاتيح. يُطبع عند بدء البرنامج.
+23-25 `msvcrt` is a Windows tool that reads a key at once, without Enter.
+~ المكتبة `msvcrt` أداة في ويندوز تقرأ المفتاح فورًا بدون Enter.
+27 The USB library.
+~ مكتبة USB.
+29 Load and save poses with the functions from `arm.py`.
+~ نحمّل الأوضاع ونحفظها بدوال `arm.py`.
+
+## Settings ~ الإعدادات
+31-32 The words you typed. If one starts with COM, use it as the port, otherwise COM6.
+~ الكلمات التي كتبتها. لو بدأت كلمة بـ COM نستخدمها كمنفذ، وإلا COM6.
+33-34 With `--record`, the other words are a list of pose names to save one after another.
+~ مع `--record` تكون باقي الكلمات قائمة أسماء أوضاع تُحفظ واحدًا بعد الآخر.
+35-40 Names for the six channels, and which keys move them.
+~ أسماء القنوات الست والمفاتيح التي تحركها.
+41 One key press = 5 degrees.
+~ كل ضغطة مفتاح = 5 درجات.
+43 All six together.
+~ الستة معًا.
+44-45 The starting angles: the saved home pose, or 90 if there is none.
+~ زوايا البداية: وضع home المحفوظ أو 90 لو لا يوجد.
+46 What was sent last to each servo. `None` = nothing yet.
+~ آخر ما أُرسل لكل سيرفو. القيمة `None` = لا شيء بعد.
+47 Are we waiting for the Arduino?
+~ هل ننتظر الأردوينو؟
+
+## Small helpers ~ دوال مساعدة صغيرة
+50-56 `draw` writes all the angles on one line. `\r` goes back to the start of the line, so it is overwritten instead of scrolling.
+~ الدالة `draw` تكتب كل الزوايا في سطر واحد. الرمز `\r` يرجع لأول السطر فيُكتب فوقه بدل النزول لسطر جديد.
+59-65 `ask` asks for a text, for example a pose name.
+~ الدالة `ask` تطلب نصًا، مثل اسم وضع.
+68-69 `nudge` changes an angle a little and keeps it between 0 and 180. It only changes the number; sending comes later.
+~ الدالة `nudge` تغيّر الزاوية قليلًا وتبقيها بين 0 و180. تغيّر الرقم فقط، والإرسال يأتي لاحقًا.
+72-74 Show the saved poses with numbers.
+~ نعرض الأوضاع المحفوظة بأرقام.
+77-81 `go_pose`: unknown name? Say so.
+~ الدالة `go_pose`: اسم غير معروف؟ نذكر ذلك.
+82-85 Copy the pose's angles into our wanted angles. The main loop will send them.
+~ ننسخ زوايا الوضع إلى الزوايا المطلوبة، والحلقة الرئيسية سترسلها.
+
+## main(): start ~ main(): البداية
+88-89 `global` lets the function change these two outer variables.
+~ الكلمة `global` تسمح للدالة بتغيير هذين المتغيرين الخارجيين.
+90-92 Open the port, wait for the Uno's restart, throw away old text.
+~ نفتح المنفذ وننتظر إعادة تشغيل الأردوينو ونتخلص من النص القديم.
+93-95 Print the help, the poses and the angles.
+~ نطبع المساعدة والأوضاع والزوايا.
+96-99 Repeat forever; first handle every key that is waiting.
+~ نكرر باستمرار، ونعالج أولًا كل مفتاح منتظر.
+
+## main(): the keys ~ main(): المفاتيح
+100-102 Read a key. Arrow keys arrive as two codes, so read the second one too.
+~ نقرأ مفتاحًا. الأسهم تصل كرمزين فنقرأ الثاني أيضًا.
+103-106 Left and right turn the base; up and down move the shoulder.
+~ يمين ويسار يديران القاعدة، وأعلى وأسفل يحركان الكتف.
+107-108 q or Esc: end.
+~ المفتاح q أو Esc: إنهاء.
+109-112 + and −: step size from 1 to 30.
+~ المفتاحان + و−: حجم الخطوة من 1 إلى 30.
+113-116 A and D: elbow.
+~ المفتاحان A وD: الكوع.
+117-120 S and W: wrist roll.
+~ المفتاحان S وW: دوران الرسغ.
+121-124 J and L: wrist pitch.
+~ المفتاحان J وL: ميل الرسغ.
+125-128 Z and X: gripper.
+~ المفتاحان Z وX: الماسك.
+129-135 P: take the next name from the list, or ask for one, and save the present angles under it.
+~ المفتاح P: نأخذ الاسم التالي من القائمة أو نسأل عنه، ونحفظ الزوايا الحالية بهذا الاسم.
+136-138 Show the poses and say which one comes next.
+~ نعرض الأوضاع ونذكر التالي.
+139-145 1 to 9: go to that pose, if it exists.
+~ من 1 إلى 9: نذهب إلى هذا الوضع لو كان موجودًا.
+146-147 H: go home.
+~ المفتاح H: نذهب إلى البداية.
+148-152 G: type the name of a pose.
+~ المفتاح G: تكتب اسم وضع.
+153-156 Space: all arm servos to 90, but not the gripper.
+~ مفتاح المسافة: كل سيرفوهات الذراع إلى 90 ماعدا الماسك.
+157 Show the new angles.
+~ نعرض الزوايا الجديدة.
+
+## main(): sending ~ main(): الإرسال
+159-161 If the Arduino answered "ch …", the last move is finished.
+~ لو رد الأردوينو "ch …" فقد انتهت الحركة الأخيرة.
+163-166 When free, look for a servo whose wanted angle differs from the one that was sent.
+~ عندما نكون متاحين نبحث عن سيرفو زاويته المطلوبة تختلف عن المرسلة.
+167-170 Send it, remember it, and wait for the answer. `break`: only one at a time.
+~ نرسلها ونتذكرها وننتظر الرد. الكلمة `break`: واحد فقط في كل مرة.
+171 A 10 ms rest, so the computer isn't busy for nothing.
+~ راحة 10 ملّي ثانية حتى لا ينشغل الجهاز بلا فائدة.
+172-174 At the end, close the port.
+~ في النهاية نغلق المنفذ.
+177-181 Start `main`; explain if the port can't be opened.
+~ نشغّل `main` ونشرح السبب لو لم يُفتح المنفذ.

@@ -1,0 +1,150 @@
+# teach.py
+T The older way: teaching spots by hand ~ الطريقة القديمة: تعليم الأماكن يدويًا
+> Before real kinematics, the arm learned by example: you showed it about nine spots and it guessed the positions in between. You don't need to run it any more. But the file must stay, because `kin_calibrate.py` uses its `Mover` class and its key list.
+< قبل الكينماتيكا الحقيقية كانت الذراع تتعلم بالأمثلة: تريها حوالي تسعة أماكن وهي تخمّن ما بينها. لم تعد بحاجة إلى تشغيله، لكن يجب أن يبقى الملف لأن `kin_calibrate.py` يستخدم منه الكلاس `Mover` وقائمة المفاتيح.
+
+## Help text and imports ~ نص الشرح والاستيراد
+1-27 The description: the keys and the order of work for each spot.
+~ الوصف: المفاتيح وترتيب العمل لكل مكان.
+28-31 Python's own tools.
+~ أدوات بايثون نفسها.
+33-35 OpenCV, NumPy and the USB library.
+~ مكتبات OpenCV وNumPy وUSB.
+37-38 Our own files.
+~ ملفاتنا.
+40 The taught spots are kept in `teach.json`.
+~ الأماكن المتعلَّمة محفوظة في `teach.json`.
+41 The arm's joints, without the gripper.
+~ مفاصل الذراع بدون الماسك.
+42 Codes of the arrow keys → (channel, direction).
+~ رموز مفاتيح الأسهم ← (القناة، الاتجاه).
+43-44 Letter keys → (channel, direction).
+~ مفاتيح الحروف ← (القناة، الاتجاه).
+
+## Loading and saving ~ التحميل والحفظ
+47 Comment: a heading for this part.
+~ تعليق: عنوان لهذا الجزء.
+49-53 Start with empty data and add what the file contains.
+~ نبدأ ببيانات فارغة ونضيف ما في الملف.
+56-57 Write the data to the file.
+~ نكتب البيانات في الملف.
+
+## interpolate(): guessing between known spots ~ interpolate(): التخمين بين الأماكن المعروفة
+60-61 A "thin-plate spline": think of a thin metal sheet that is bent so it touches every taught point. Between the points it is smooth.
+~ اسمها thin-plate spline: تخيّل لوحًا معدنيًا رقيقًا ينثني ليلمس كل نقطة متعلَّمة، وبين النقاط يكون ناعمًا.
+62-65 Turn the points, the values and the question into number tables. Dividing by 640 keeps the numbers small.
+~ نحوّل النقاط والقيم والسؤال إلى جداول أرقام. القسمة على 640 تجعل الأرقام صغيرة.
+67-69 `kernel`: how strongly one point influences another, from their distance `r`. The formula is r² × log(r).
+~ الدالة `kernel`: مدى تأثير نقطة على أخرى حسب المسافة `r`. المعادلة هي r² × log(r).
+71-73 Write down one big set of equations: "at every taught point the result must be right".
+~ نكتب مجموعة معادلات كبيرة: «عند كل نقطة متعلَّمة يجب أن تكون النتيجة صحيحة».
+74 `lstsq` solves the equations.
+~ الأمر `lstsq` يحل المعادلات.
+75-76 Use the solution at the new point. `@` multiplies matrices.
+~ نستخدم الحل عند النقطة الجديدة. العلامة `@` لضرب المصفوفات.
+
+## From a pixel to angles ~ من البكسل إلى الزوايا
+79-84 `hull_of`: the "rubber band" around the taught spots. It needs 3 spots that aren't in one line.
+~ الدالة `hull_of`: «الرباط المطاطي» حول الأماكن المتعلَّمة. تحتاج 3 أماكن ليست على خط واحد.
+87-91 `angles_for`: refuse a pixel that is more than 20 pixels outside this area.
+~ الدالة `angles_for`: نرفض البكسل الموجود خارج المنطقة بأكثر من 20 بكسل.
+92-93 Collect the positions and the grab angles of all spots.
+~ نجمع الأماكن وزوايا الإمساك لكل النقاط.
+94-99 Collect the angles for "above". If a spot has none, add the usual difference.
+~ نجمع زوايا الوضع «فوق». لو لم توجد لنقطة نضيف الفرق المعتاد.
+101-103 `solve`: guess the angles, round them and keep them between 0 and 180.
+~ الدالة `solve`: تخمّن الزوايا وتقرّبها وتبقيها بين 0 و180.
+105 Return the angles for "above" and for "grab".
+~ نرجّع زوايا «فوق» وزوايا «الإمساك».
+
+## Mover: moving without freezing the video ~ Mover: الحركة بدون تجميد الفيديو
+108 Comment: a heading for this part.
+~ تعليق: عنوان لهذا الجزء.
+110-111 `Arm` waits until each move is finished. `Mover` doesn't wait: it keeps a queue, so the video goes on.
+~ الكلاس `Arm` ينتظر انتهاء كل حركة. أما `Mover` فلا ينتظر: يحتفظ بطابور فيستمر الفيديو.
+113-116 Open the port and wait for the Uno's restart.
+~ نفتح المنفذ وننتظر إعادة تشغيل الأردوينو.
+117-120 Remember the angles and put the start pose in the queue.
+~ نتذكر الزوايا ونضع وضع البداية في الطابور.
+122-125 `set`: a new target for one servo. An older waiting command for the same servo is replaced.
+~ الدالة `set`: هدف جديد لسيرفو. الأمر القديم المنتظر لنفس السيرفو يُستبدل.
+127-129 `go`: set a whole pose, gripper last.
+~ الدالة `go`: تضبط وضعًا كاملًا والماسك في الآخر.
+131-132 `idle`: nothing waiting and nothing moving.
+~ الدالة `idle`: لا شيء منتظر ولا شيء يتحرك.
+134-138 `tick` is called for every picture. Has an answer arrived (or 15 s passed)? Then we are free again.
+~ الدالة `tick` تُستدعى مع كل صورة. هل وصل رد (أو مرت 15 ثانية)؟ إذن نحن متاحون.
+139-143 Free and something is waiting: send the next command.
+~ متاحون وهناك أمر منتظر: نرسل التالي.
+145-146 Close the port.
+~ نغلق المنفذ.
+
+## Drawing the screen ~ رسم الشاشة
+149 Comment: a heading for this part.
+~ تعليق: عنوان لهذا الجزء.
+151-154 Use the drawing from `detect.py` and add black bars at the top and bottom.
+~ نستخدم الرسم من `detect.py` ونضيف شريطين أسودين في الأعلى والأسفل.
+155-158 A pink cross with a number for each taught spot.
+~ علامة وردية ورقم لكل مكان متعلَّم.
+159-165 The dotted line around the taught area.
+~ الخط المنقط حول المنطقة المتعلَّمة.
+166-167 A circle for the spot we are working on.
+~ دائرة للمكان الذي نعمل عليه.
+168-174 The status, the message and the keys as text.
+~ الحالة والرسالة والمفاتيح كنص.
+
+## main(): getting ready ~ main(): التجهيز
+177-183 Choose the camera. A home pose is needed.
+~ نختار الكاميرا. نحتاج وضع البداية.
+184-187 Open the camera or explain.
+~ نفتح الكاميرا أو نشرح السبب.
+188-195 Warn, then connect to the arm.
+~ نحذر ثم نتصل بالذراع.
+197-200 Load the data and prepare the variables.
+~ نحمّل البيانات ونجهز المتغيرات.
+202-203 A short helper: the joint angles at this moment.
+~ دالة قصيرة: زوايا المفاصل في هذه اللحظة.
+
+## main(): every picture ~ main(): مع كل صورة
+205-211 Read a picture; let the `Mover` send its next command.
+~ نقرأ صورة ونترك `Mover` يرسل أمره التالي.
+212-214 Find the objects and show everything.
+~ نجد القطع ونعرض كل شيء.
+215-219 Wait 10 ms for a key. Window closed: end. No key: next picture.
+~ ننتظر 10 ملّي ثانية لمفتاح. أُغلقت النافذة: ننهي. لا مفتاح: الصورة التالية.
+
+## main(): the keys ~ main(): المفاتيح
+220-223 Arrow keys move one servo.
+~ مفاتيح الأسهم تحرك سيرفو واحدًا.
+224-226 Ignore other special keys; make the letter small.
+~ نتجاهل المفاتيح الخاصة الأخرى ونجعل الحرف صغيرًا.
+227-230 Letter keys move a servo; the gripper takes bigger steps.
+~ مفاتيح الحروف تحرك سيرفو، والماسك يأخذ خطوات أكبر.
+231-236 q ends the program; + and − change the step.
+~ المفتاح q ينهي البرنامج، و+ و− يغيّران الخطوة.
+237-239 h: go home, but leave the gripper as it is.
+~ المفتاح h: نرجع للبداية مع ترك الماسك كما هو.
+240-242 b: remember the empty area.
+~ المفتاح b: نتذكر المنطقة الفارغة.
+243-250 o and k: save the gripper's open and closed angles.
+~ المفتاحان o وk: نحفظ زاويتي فتح وغلق الماسك.
+251-256 SPACE: exactly one object must be seen; remember its pixel.
+~ مفتاح المسافة: يجب رؤية قطعة واحدة فقط، ونتذكر مكانها بالبكسل.
+257-262 u: save the position above the object.
+~ المفتاح u: نحفظ الوضع فوق القطعة.
+263-267 Enter: check that the steps before it were done.
+~ المفتاح Enter: نتأكد أن الخطوات السابقة تمت.
+268-271 On the first spot, remember the difference between "above" and "grab", for all later spots.
+~ في أول مكان نتذكر الفرق بين «فوق» و«الإمساك» لاستخدامه في الأماكن التالية.
+272-276 Save the spot.
+~ نحفظ المكان.
+277-283 n: delete the last spot.
+~ المفتاح n: حذف آخر مكان.
+284-295 t: guess the angles for the object it sees and move above it.
+~ المفتاح t: نخمّن زوايا القطعة التي يراها ونتحرك فوقها.
+296-302 y: go down onto it.
+~ المفتاح y: ننزل عليها.
+303-306 Always close the arm, the camera and the window.
+~ نغلق دائمًا الذراع والكاميرا والنافذة.
+309-310 Start `main`.
+~ نشغّل `main`.

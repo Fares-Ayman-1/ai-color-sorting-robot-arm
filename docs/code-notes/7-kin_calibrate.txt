@@ -1,0 +1,174 @@
+# kin_calibrate.py
+T The teacher: measuring your arm once ~ المعلّم: قياس ذراعك مرة واحدة
+> You run this program once, when the arm is built or when something has moved. It asks for the arm's lengths, saves eight known poses, learns where the camera sees the table, and tests the result. Everything goes into `kinematics.json`.
+< تشغّل هذا البرنامج مرة واحدة عند بناء الذراع أو لو تحرك شيء من مكانه. يسأل عن أطوال الذراع، ويحفظ ثمانية أوضاع معروفة، ويتعلم أين ترى الكاميرا الطاولة، ثم يختبر النتيجة. وكل شيء يُحفظ في `kinematics.json`.
+
+## Help text and imports ~ نص الشرح والاستيراد
+1-26 The description is also the instruction sheet: four steps, a test, and the keys.
+~ الوصف هو أيضًا ورقة التعليمات: أربع خطوات واختبار والمفاتيح.
+27 For the command line.
+~ لسطر الأوامر.
+29-31 OpenCV, NumPy and the USB library.
+~ مكتبات OpenCV وNumPy وUSB.
+33-36 Our own files. The keys and the `Mover` come from `teach.py`.
+~ ملفاتنا. المفاتيح والكلاس `Mover` من `teach.py`.
+
+## The eight poses and the keys ~ الأوضاع الثمانية والمفاتيح
+38 A table. Each line holds: key, joint, real angle, instruction.
+~ جدول، كل سطر فيه: المفتاح، المفصل، الزاوية الحقيقية، التعليمات.
+39-40 Base: pointing forward (0°) and a quarter turn left (90°).
+~ القاعدة: للأمام (0°) وربع دورة لليسار (90°).
+41-42 Shoulder: straight up (90°) and level (0°).
+~ الكتف: لأعلى تمامًا (90°) وأفقي (0°).
+43-44 Elbow: in one line with the upper arm (0°) and bent down at a right angle (−90°).
+~ الكوع: على خط واحد مع العضد (0°) ومنثنٍ لأسفل بزاوية قائمة (−90°).
+45-47 Wrist: in line with the forearm (0°) and pointing straight down (−90°).
+~ الرسغ: على خط الساعد (0°) ويشير لأسفل تمامًا (−90°).
+48 Which keys move which channel, for the text on the screen.
+~ أي مفاتيح تحرك أي قناة، لعرضها على الشاشة.
+49-55 What to measure for each of the five lengths.
+~ ما الذي تقيسه لكل طول من الأطوال الخمسة.
+56 The width of the text panel beside the video.
+~ عرض لوحة النص بجانب الفيديو.
+
+## Step 1: asking for the lengths ~ الخطوة 1: السؤال عن الأطوال
+59-61 `ask_lengths` goes through the five names.
+~ الدالة `ask_lengths` تمر على الأسماء الخمسة.
+62-64 Show the old value in brackets and ask. `input` waits for you to type.
+~ تعرض القيمة القديمة بين قوسين وتسأل. الأمر `input` ينتظر كتابتك.
+65-66 Only Enter pressed: keep the old value.
+~ ضغطت Enter فقط: نحتفظ بالقيمة القديمة.
+67-71 `float` turns the text into a number. Accept it only between 0 and 500 mm.
+~ الأمر `float` يحوّل النص إلى رقم. نقبله فقط بين 0 و500 ملليمتر.
+72-74 It wasn't a number: ask again.
+~ لم يكن رقمًا: نسأل مرة أخرى.
+75-76 Save everything.
+~ نحفظ كل شيء.
+
+## Recalculating the camera points ~ إعادة حساب نقاط الكاميرا
+79-81 `refit` runs after every change.
+~ الدالة `refit` تعمل بعد كل تغيير.
+82-84 Lengths or poses are missing: the camera can't be calculated yet.
+~ أطوال أو أوضاع ناقصة: لا يمكن حساب الكاميرا بعد.
+85-86 For each saved point, calculate from the servo numbers where the gripper was.
+~ لكل نقطة محفوظة نحسب من أرقام السيرفوهات أين كان الماسك.
+87-88 Find the link between pixels and mm, and return the errors.
+~ نجد العلاقة بين البكسل والملليمتر ونرجّع الأخطاء.
+
+## The text panel ~ لوحة النص
+91-93 Make a dark picture. `y` is the height of the next line.
+~ نصنع صورة داكنة. المتغير `y` هو ارتفاع السطر التالي.
+95-98 A small helper that writes one line and moves down by 17 pixels. `nonlocal` lets it change the outer `y`.
+~ دالة صغيرة تكتب سطرًا وتنزل 17 بكسل. الكلمة `nonlocal` تسمح لها بتغيير `y` الخارجي.
+100-104 Part 1: the five lengths, or "-" if one is missing.
+~ الجزء 1: الأطوال الخمسة أو "-" لو كان أحدها ناقصًا.
+105-109 Part 2: the eight poses. Finished ones are green and say OK.
+~ الجزء 2: الأوضاع الثمانية. المكتمل منها أخضر ومكتوب عليه OK.
+110-114 A reminder of the keys, and a note that the wrist roll isn't calibrated.
+~ تذكير بالمفاتيح وملاحظة أن دوران الرسغ لا تتم معايرته.
+115-118 Part 3: how many camera points there are, and the biggest error in mm.
+~ الجزء 3: عدد نقاط الكاميرا وأكبر خطأ بالملليمتر.
+119-123 How the grab height changes from near to far.
+~ كيف يتغير ارتفاع الإمساك من القريب إلى البعيد.
+124-126 Part 4: the gripper's angles.
+~ الجزء 4: زوايا الماسك.
+127-131 Where the gripper is now, in mm. Very useful for checking with a ruler.
+~ أين الماسك الآن بالملليمتر. مفيد جدًا للتأكد بالمسطرة.
+132 All servo numbers and the step size.
+~ كل أرقام السيرفوهات وحجم الخطوة.
+133-136 Ready, or the next thing to do. Return the panel.
+~ جاهز أو الشيء التالي المطلوب. ثم نرجّع اللوحة.
+
+## Where is the gripper now? ~ أين الماسك الآن؟
+139-141 `live_fk`: no answer while the calibration is incomplete.
+~ الدالة `live_fk`: لا توجد إجابة طالما المعايرة ناقصة.
+142-144 Turn the servo numbers into real angles and calculate the position and the tilt.
+~ نحوّل أرقام السيرفوهات إلى زوايا حقيقية ونحسب المكان والميل.
+
+## main(): getting ready ~ main(): التجهيز
+147-151 Load the data. Ask for the lengths if one is missing or you typed `--lengths`.
+~ نحمّل البيانات، ونسأل عن الأطوال لو كان أحدها ناقصًا أو كتبت `--lengths`.
+152-153 Choose the camera number and remember it.
+~ نختار رقم الكاميرا ونتذكره.
+154-157 A home pose is needed, because the arm goes there first.
+~ نحتاج وضع البداية home لأن الذراع تذهب إليه أولًا.
+158-160 Open the camera. Without one, only the steps that don't need it will work.
+~ نفتح الكاميرا. بدونها تعمل فقط الخطوات التي لا تحتاجها.
+161-168 Warn, then connect to the arm. If it fails, close the camera and explain.
+~ نحذر ثم نتصل بالذراع. لو فشل نغلق الكاميرا ونشرح.
+170-173 Calculate once and prepare the variables: empty table, waiting point, test target, step of 3 degrees.
+~ نحسب مرة واحدة ونجهز المتغيرات: الطاولة الفارغة، النقطة المنتظرة، هدف الاختبار، خطوة 3 درجات.
+174-175 `stages` is a list of moves that run one after another.
+~ المتغير `stages` قائمة حركات تُنفذ واحدة بعد الأخرى.
+176-177 The first message, and a black picture for when there is no camera.
+~ أول رسالة، وصورة سوداء لحالة عدم وجود كاميرا.
+
+## main(): every picture ~ main(): مع كل صورة
+178-183 Repeat forever: read a picture, or use the black one.
+~ نكرر باستمرار: نقرأ صورة أو نستخدم السوداء.
+184 `tick` sends the next servo command if the last one is finished.
+~ الدالة `tick` ترسل الأمر التالي لو انتهى السابق.
+185-187 The arm has stopped and more moves are waiting: start the next one.
+~ توقفت الذراع وهناك حركات منتظرة: نبدأ التالية.
+188-189 Find the objects (when the empty table is known) and draw them.
+~ نجد القطع (لو كانت الطاولة الفارغة معروفة) ونرسمها.
+190-193 Pink crosses mark saved points; a pink circle marks the new one.
+~ علامات وردية للنقاط المحفوظة ودائرة وردية للنقطة الجديدة.
+194-196 Write the message at the bottom and show the video and the panel side by side.
+~ نكتب الرسالة في الأسفل ونعرض الفيديو واللوحة جنبًا إلى جنب.
+197-201 Wait 10 ms for a key. Window closed: end. No key: next picture.
+~ ننتظر 10 ملّي ثانية لمفتاح. أُغلقت النافذة: ننهي. لا مفتاح: الصورة التالية.
+
+## main(): keys for moving ~ main(): مفاتيح الحركة
+202-205 Arrow keys: change this servo's angle by one step.
+~ مفاتيح الأسهم: تغيّر زاوية السيرفو بخطوة واحدة.
+206-208 Ignore other special keys; turn the number into a small letter.
+~ نتجاهل المفاتيح الخاصة الأخرى ونحوّل الرقم إلى حرف صغير.
+209-211 Letter keys move too. The gripper gets steps that are four times bigger.
+~ مفاتيح الحروف تحرك أيضًا. الماسك يأخذ خطوات أكبر أربع مرات.
+212-213 q or Esc: end.
+~ المفتاح q أو Esc: إنهاء.
+214-217 + and −: step size from 1 to 15 degrees.
+~ المفتاحان + و−: حجم الخطوة من 1 إلى 15 درجة.
+218-221 h: go home in two moves, shoulder up first.
+~ المفتاح h: نرجع للبداية بحركتين، الكتف لأعلى أولًا.
+
+## main(): saving the calibration ~ main(): حفظ المعايرة
+222-225 Keys 1 to 8: find the line in the table and read this joint's servo number.
+~ المفاتيح من 1 إلى 8: نجد السطر في الجدول ونقرأ رقم سيرفو هذا المفصل.
+226 Replace the old value for the same angle, if there was one.
+~ نستبدل القيمة القديمة لنفس الزاوية لو وُجدت.
+227-228 The two poses must be at least 10 servo degrees apart, otherwise one of them is wrong.
+~ يجب أن يكون الفرق بين الوضعين 10 درجات سيرفو على الأقل، وإلا فأحدهما خاطئ.
+229-233 Save it, recalculate and confirm.
+~ نحفظه ونعيد الحساب ونؤكد.
+234-241 o saves the gripper's open angle, k the closed one.
+~ المفتاح o يحفظ زاوية فتح الماسك وk زاوية الغلق.
+242-247 b: remember the empty table.
+~ المفتاح b: نتذكر الطاولة الفارغة.
+248-255 SPACE: there must be exactly one object. Remember its pixel position.
+~ مفتاح المسافة: يجب أن توجد قطعة واحدة فقط. نتذكر مكانها بالبكسل.
+256-260 Enter: first check that SPACE was pressed and steps 1 and 2 are finished.
+~ المفتاح Enter: نتأكد أولًا أن المسافة ضُغطت وأن الخطوتين 1 و2 انتهتا.
+261-267 Save the pair: "the camera saw it here" and "the arm grabs it with these servo numbers". This is how the camera and the arm learn to agree.
+~ نحفظ الزوج: «الكاميرا رأته هنا» و«الذراع تمسكه بهذه الأرقام». هكذا تتفق الكاميرا مع الذراع.
+268-273 n: delete the last point.
+~ المفتاح n: حذف آخر نقطة.
+
+## main(): the test ~ main(): الاختبار
+274-278 t: check that the calibration is finished and exactly one object is there.
+~ المفتاح t: نتأكد أن المعايرة اكتملت وأن هناك قطعة واحدة فقط.
+279-282 Calculate the angles for this object, or say why it can't be reached.
+~ نحسب الزوايا لهذه القطعة أو نذكر لماذا لا يمكن الوصول إليها.
+283-285 Keep the grab position for later. First open the gripper.
+~ نحتفظ بوضع الإمساك لوقت لاحق. أولًا نفتح الماسك.
+286-290 Then the safe path again: shoulder up, turn and reach, shoulder down.
+~ ثم المسار الآمن مرة أخرى: الكتف لأعلى، الدوران والمد، الكتف لأسفل.
+291-297 y: only after t and when the arm stands still: go down onto the object.
+~ المفتاح y: فقط بعد t وعندما تكون الذراع ثابتة: ننزل على القطعة.
+
+## Cleaning up ~ التنظيف في النهاية
+298-302 Always close the arm, the camera and the window.
+~ نغلق دائمًا الذراع والكاميرا والنافذة.
+305-306 Start `main`.
+~ نشغّل `main`.

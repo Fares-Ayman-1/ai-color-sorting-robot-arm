@@ -1,0 +1,106 @@
+# sort.py
+T The safe path: pick, carry high, drop ~ المسار الآمن: التقط، احمل عاليًا، أسقط
+> This file knows the order of the moves. Its most important idea is `carry`: lift first, turn while high, come down last, so the gripper never sweeps across the bowls. `kin_sort.py` uses these functions. You can also run it alone with fixed, saved positions.
+< هذا الملف يعرف ترتيب الحركات. أهم فكرة فيه هي `carry`: ارفع أولًا، ثم لُف وأنت مرتفع، ثم انزل في النهاية، حتى لا يصطدم الماسك بالأطباق. البرنامج `kin_sort.py` يستخدم هذه الدوال. ويمكن تشغيله وحده بأوضاع ثابتة محفوظة.
+
+## Help text, imports and settings ~ نص الشرح والاستيراد والإعدادات
+1-26 The description: which poses are needed, how to run it, and the full sequence for one object.
+~ الوصف: الأوضاع المطلوبة، وطريقة التشغيل، والتسلسل الكامل لقطعة واحدة.
+27-28 Python's own tools: `sys` for the command line, `time` for waiting.
+~ أدوات بايثون: `sys` لسطر الأوامر و`time` للانتظار.
+30-31 Our own `arm.py`. It is imported under the name `armlib`, so it isn't confused with the variable `arm`.
+~ ملفنا `arm.py`. نستورده باسم `armlib` حتى لا يختلط مع المتغير `arm`.
+33 The poses that must exist before we may start.
+~ الأوضاع التي يجب أن تكون موجودة قبل البدء.
+34 Colours with their own bowl. Any other colour goes to "other".
+~ الألوان التي لها طبق خاص. أي لون آخر يذهب إلى "other".
+35-36 Names for channel 0 (base: turns the arm) and channel 1 (shoulder: lifts and lowers it).
+~ أسماء للقناة 0 (القاعدة: تدير الذراع) والقناة 1 (الكتف: يرفعها وينزلها).
+37 Wait 0.3 s after the gripper opens or closes.
+~ ننتظر 0.3 ثانية بعد فتح أو غلق الماسك.
+
+## Checking before moving ~ الفحص قبل الحركة
+40-41 `check_poses` returns a list of problems. An empty list means ready.
+~ الدالة `check_poses` ترجّع قائمة بالمشاكل. القائمة الفارغة معناها جاهز.
+42 One message for every pose that is missing.
+~ رسالة لكل وضع ناقص.
+43-45 The two pick poses must also contain the gripper's angle.
+~ وضعا الالتقاط يجب أن يحتويا أيضًا على زاوية الماسك.
+46 The gripper channel as text, because the file stores it as text.
+~ قناة الماسك كنص لأن الملف يحفظها كنص.
+47-49 If "open" and "closed" are the same angle, the gripper could never hold anything, so report it.
+~ لو زاوية الفتح تساوي زاوية الغلق فلن يمسك الماسك شيئًا، فنبلّغ عن ذلك.
+50 Give the list back.
+~ نرجّع القائمة.
+
+## go and carry: the two ways to move ~ go و carry: طريقتان للحركة
+53-55 `go`: send all the joints of a pose at once, but leave the gripper alone.
+~ الدالة `go`: ترسل كل مفاصل الوضع مرة واحدة، لكن تترك الماسك كما هو.
+58-65 `carry`: the description explains why it exists. A video showed the gripper sweeping low and knocking a bowl over.
+~ الدالة `carry`: الوصف يشرح سبب وجودها. ظهر في الفيديو أن الماسك كان يتحرك منخفضًا ويوقع الطبق.
+66-67 Turns the saved poses into numbers and hands them to `carry_joints`.
+~ تحوّل الأوضاع المحفوظة إلى أرقام وتسلّمها إلى `carry_joints`.
+70-71 The same for any target, also one that was calculated by the kinematics.
+~ نفس الشيء لأي هدف، حتى لو كان محسوبًا بالكينماتيكا.
+72-73 Move 1: only the shoulder, up to its home angle. Now the arm is high.
+~ الحركة 1: الكتف فقط إلى زاوية البداية. الآن الذراع مرتفعة.
+74-75 Move 2: everything else (turn, elbow, wrist) while it is high, without shoulder and gripper.
+~ الحركة 2: كل الباقي (الدوران والكوع والرسغ) وهي مرتفعة، بدون الكتف والماسك.
+76-77 Move 3: the shoulder comes down, so the gripper reaches the target from above.
+~ الحركة 3: ينزل الكتف، فيصل الماسك إلى الهدف من فوق.
+
+## Sorting one object ~ فرز قطعة واحدة
+80-84 `sort_object`: check the poses first and refuse to start if something is missing.
+~ الدالة `sort_object`: تفحص الأوضاع أولًا وترفض البدء لو شيء ناقص.
+85-86 Read the open and closed gripper angles. The `_` at the end avoids Python's own names.
+~ نقرأ زاوية الفتح وزاوية الغلق. العلامة `_` في الآخر لتجنب أسماء بايثون نفسها.
+87-88 Choose the bowl: the colour's own, or "other".
+~ نختار الطبق: طبق اللون نفسه أو "other".
+90 Start at home.
+~ نبدأ من وضع البداية home.
+91 Open the gripper.
+~ نفتح الماسك.
+92-93 Go above the object, then down to it.
+~ نذهب فوق القطعة ثم ننزل إليها.
+94-95 Close the gripper and wait 0.3 s for a firm grip.
+~ نغلق الماسك وننتظر 0.3 ثانية ليمسك جيدًا.
+96 Lift the object.
+~ نرفع القطعة.
+97 Carry it to the bowl on the safe path.
+~ نحملها إلى الطبق بالمسار الآمن.
+98-99 Open the gripper and let the object fall.
+~ نفتح الماسك فتسقط القطعة.
+100-101 Go home on the safe path and report which bowl was used.
+~ نرجع إلى البداية بالمسار الآمن ونذكر الطبق المستخدم.
+
+## DryArm: a pretend arm ~ DryArm: ذراع وهمية
+104-105 A stand-in with the same function names as the real arm. It only prints.
+~ بديل له نفس أسماء دوال الذراع الحقيقية، لكنه يطبع فقط.
+106-107 Prints one move.
+~ يطبع حركة واحدة.
+108-109 Prints a move of many servos.
+~ يطبع حركة عدة سيرفوهات.
+110-115 Empty versions of open and close. `pass` means "do nothing".
+~ نسخ فارغة من الفتح والإغلاق. الكلمة `pass` معناها «لا تفعل شيئًا».
+
+## The command line ~ سطر الأوامر
+118-119 `--dry` in the command means: print the steps only.
+~ كتابة `--dry` في الأمر معناها: اطبع الخطوات فقط.
+120 Words that don't start with `--` are colours.
+~ الكلمات التي لا تبدأ بـ `--` هي ألوان.
+121-123 No colour or help requested: print the description.
+~ لا يوجد لون أو طُلبت المساعدة: نطبع الوصف.
+124-131 Load and check the poses. If something is missing, list it and show the command that records the poses.
+~ نحمّل الأوضاع ونفحصها. لو شيء ناقص نعرضه ونعرض الأمر الذي يسجّل الأوضاع.
+132 Use the pretend arm or the real one, depending on `--dry`.
+~ نستخدم الذراع الوهمية أو الحقيقية حسب `--dry`.
+133-136 Sort the colours one after another. `enumerate` counts them: 1, 2, 3…
+~ نفرز الألوان واحدًا بعد الآخر. الأمر `enumerate` يعدّها: 1، 2، 3…
+137-138 Finished. 0 means "no error" for Windows.
+~ انتهى. الرقم 0 معناه «لا يوجد خطأ» بالنسبة لويندوز.
+141-143 Start `main` and hand its result to Windows.
+~ نشغّل `main` ونعطي نتيجتها لويندوز.
+144-145 Ctrl+C was pressed: say "stopped".
+~ ضغط المستخدم Ctrl+C: نكتب "stopped".
+146-148 Any other error: print it in one short line.
+~ أي خطأ آخر: نطبعه في سطر قصير.

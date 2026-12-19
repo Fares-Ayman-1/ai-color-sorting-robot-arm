@@ -1,0 +1,230 @@
+# kinematics.py
+T The geometry: from millimetres to angles ~ الهندسة: من الملليمترات إلى الزوايا
+> The camera gives a place on the table. This file calculates which angles the joints need to reach it. Forward kinematics (FK) goes from angles to position. Inverse kinematics (IK) goes from position to angles. It also turns camera pixels into millimetres.
+< الكاميرا تعطي مكانًا على الطاولة، وهذا الملف يحسب زوايا المفاصل المطلوبة للوصول إليه. الكينماتيكا الأمامية (FK) تذهب من الزوايا إلى المكان. والكينماتيكا العكسية (IK) تذهب من المكان إلى الزوايا. كما يحوّل بكسلات الكاميرا إلى ملليمترات.
+
+## The measuring system ~ نظام القياس
+1-31 The description. x = forward, y = left, z = up, all in mm from the middle of the base. It also explains the four joints, the five lengths, and how servo numbers belong to real angles.
+~ الوصف. المحور x للأمام، وy لليسار، وz لأعلى، وكلها بالملليمتر من منتصف القاعدة. ويشرح أيضًا المفاصل الأربعة والأطوال الخمسة وعلاقة أرقام السيرفو بالزوايا الحقيقية.
+32-34 `json` for the data file, `math` for sine and cosine, `Path` for file locations.
+~ المكتبة `json` لملف البيانات، و`math` للجيب وجيب التمام، و`Path` لأماكن الملفات.
+36 NumPy for tables of numbers.
+~ مكتبة NumPy لجداول الأرقام.
+
+## The default data ~ البيانات الافتراضية
+38 All calibration numbers live in `kinematics.json`.
+~ كل أرقام المعايرة موجودة في `kinematics.json`.
+39 The joints that take part in the calculation.
+~ المفاصل التي تدخل في الحساب.
+40 The five lengths you measured with a ruler.
+~ الأطوال الخمسة التي قستها بالمسطرة.
+41-42 An empty starting form; the lengths are filled in later.
+~ نموذج بداية فارغ، والأطوال تُملأ لاحقًا.
+43-44 Each joint has its channel `ch` and its reference poses `refs`.
+~ كل مفصل له قناته `ch` وأوضاعه المرجعية `refs`.
+45 The wrist roll (channel 4) is never calculated. It is always held at 180.
+~ دوران الرسغ (القناة 4) لا يُحسب أبدًا، بل يثبت دائمًا عند 180.
+46 The gripper's open and closed angles.
+~ زاويتا فتح وغلق الماسك.
+47 The camera data: its number, the calibration points, the matrix `H` and the grab height.
+~ بيانات الكاميرا: رقمها ونقاط المعايرة والمصفوفة `H` وارتفاع الإمساك.
+48 Stop 60 mm above the object before going down.
+~ نتوقف 60 ملليمترًا فوق القطعة قبل النزول.
+49-50 The gripper tilts to try. −90 is straight down, the best; −45 is the last choice.
+~ ميول الماسك التي نجربها. القيمة −90 عمودي لأسفل وهو الأفضل، و−45 آخر اختيار.
+
+## Loading, saving, and checking what is missing ~ التحميل والحفظ وفحص الناقص
+53 Comment: a heading for this part.
+~ تعليق: عنوان لهذا الجزء.
+55-56 Start with a fresh copy of the defaults. Turning it into text and back makes a full copy.
+~ نبدأ بنسخة جديدة من القيم الافتراضية. التحويل إلى نص ثم العودة يصنع نسخة كاملة.
+57-58 If the file exists, read it.
+~ لو الملف موجود نقرأه.
+59-63 Put the saved values over the defaults. Groups are merged; single values are replaced.
+~ نضع القيم المحفوظة فوق الافتراضية. المجموعات تُدمج والقيم المفردة تُستبدل.
+64-65 Throw away an old, wrong entry called `roll`, and return the result.
+~ نحذف قيمة قديمة خاطئة اسمها `roll` ونرجّع النتيجة.
+68-69 Save everything to the file.
+~ نحفظ كل شيء في الملف.
+72-73 `missing` tells what still has to be calibrated.
+~ الدالة `missing` تذكر ما يحتاج إلى معايرة.
+74-76 Two joints must not share a channel. This check was added after a real mix-up of the two wrist servos.
+~ لا يجوز أن يشترك مفصلان في قناة واحدة. أضيف هذا الفحص بعد خلط حقيقي بين سيرفوهي الرسغ.
+77-78 List the missing lengths and the joints with fewer than 2 reference poses.
+~ نذكر الأطوال الناقصة والمفاصل التي لها أقل من وضعين مرجعيين.
+79-84 If the camera is needed too, check its matrix and the gripper's angles. Return the list.
+~ لو نحتاج الكاميرا أيضًا نفحص مصفوفتها وزوايا الماسك، ثم نرجّع القائمة.
+
+## Servo number ↔ real angle ~ رقم السيرفو ↔ الزاوية الحقيقية
+87 Comment: a heading for this part.
+~ تعليق: عنوان لهذا الجزء.
+89-90 Take the two reference poses: servo `sa` is really `ja` degrees, and servo `sb` is really `jb` degrees.
+~ نأخذ الوضعين المرجعيين: السيرفو `sa` يساوي في الحقيقة `ja` درجة، والسيرفو `sb` يساوي `jb` درجة.
+91 Draw a straight line through these two points and read off the real angle.
+~ نرسم خطًا مستقيمًا يمر بالنقطتين ونقرأ منه الزاوية الحقيقية.
+94-96 The same line, read the other way: from a real angle to the servo number. Example: your shoulder is 123 when it points straight up (90°) and 27 when level (0°).
+~ نفس الخط لكن بالعكس: من الزاوية الحقيقية إلى رقم السيرفو. مثال: الكتف عندك 123 عندما يكون لأعلى (90°) و27 عندما يكون أفقيًا (0°).
+
+## Forward kinematics: angles → position ~ الكينماتيكا الأمامية: من الزوايا إلى المكان
+99 Comment: a heading for this part.
+~ تعليق: عنوان لهذا الجزء.
+101-102 `fk_angles`: if the joints have these angles, where are the fingertips?
+~ الدالة `fk_angles`: لو المفاصل بهذه الزوايا، أين أطراف الأصابع؟
+103-105 Change degrees to radians and add up the angles: each part of the arm tilts by the sum of all the joints before it.
+~ نحوّل الدرجات إلى راديان ونجمع الزوايا: كل جزء من الذراع يميل بمجموع زوايا المفاصل التي قبله.
+106 `r` is the distance outwards from the base. `cos` gives the horizontal part of the upper arm.
+~ المتغير `r` هو المسافة للخارج من القاعدة. الدالة `cos` تعطي الجزء الأفقي من العضد.
+107 `z` is the height. `sin` gives the vertical part.
+~ المتغير `z` هو الارتفاع. الدالة `sin` تعطي الجزء الرأسي.
+108 Remember the elbow's height; we check later that it doesn't hit the table.
+~ نتذكر ارتفاع الكوع لنتأكد لاحقًا أنه لا يلمس الطاولة.
+109-110 Add the forearm in the same way.
+~ نضيف الساعد بنفس الطريقة.
+111-112 Add the gripper in the same way.
+~ نضيف الماسك بنفس الطريقة.
+113-114 Use the base's direction to split `r` into x and y, and return the point, the tilt and the elbow height.
+~ نستخدم اتجاه القاعدة لتقسيم `r` إلى x وy، ونرجّع النقطة والميل وارتفاع الكوع.
+117-120 `fk`: the same, but starting from servo numbers. First turn each into a real angle.
+~ الدالة `fk`: نفس الشيء لكن تبدأ من أرقام السيرفو. نحوّل كل رقم أولًا إلى زاوية حقيقية.
+
+## Inverse kinematics: position → angles ~ الكينماتيكا العكسية: من المكان إلى الزوايا
+123 Comment: a heading for this part.
+~ تعليق: عنوان لهذا الجزء.
+125-126 `ik_angles`: we want the fingertips at x, y, z with a certain tilt. Which angles are needed?
+~ الدالة `ik_angles`: نريد أطراف الأصابع عند x وy وz بميل معيّن. ما الزوايا المطلوبة؟
+127 The base simply turns towards the point. `atan2` gives the direction of (x, y).
+~ القاعدة تدور ببساطة ناحية النقطة. الدالة `atan2` تعطي اتجاه (x, y).
+128 The distance from the base to the point (Pythagoras).
+~ المسافة من القاعدة إلى النقطة (فيثاغورس).
+129-131 Go back from the fingertips along the gripper to find where the wrist must be.
+~ نرجع من أطراف الأصابع بطول الماسك لنعرف أين يجب أن يكون الرسغ.
+132 The wrist as seen from the shoulder: `dx` outwards, `dz` upwards.
+~ مكان الرسغ بالنسبة للكتف: `dx` للخارج و`dz` لأعلى.
+133 Now we have a triangle: upper arm `a`, forearm `b`, and the line from shoulder to wrist.
+~ الآن لدينا مثلث: العضد `a` والساعد `b` والخط من الكتف إلى الرسغ.
+134 The law of cosines gives the cosine of the elbow angle.
+~ قانون جيب التمام يعطي جيب تمام زاوية الكوع.
+135-136 A cosine can't be bigger than 1. If it is, the two parts can't form a triangle: the point is too far or too close.
+~ جيب التمام لا يمكن أن يزيد عن 1. لو زاد فلا يمكن تكوين المثلث: النقطة بعيدة جدًا أو قريبة جدًا.
+137 The elbow angle. The minus sign chooses "elbow up, forearm bending down".
+~ زاوية الكوع. علامة السالب تختار «الكوع لأعلى والساعد ينثني لأسفل».
+138 The shoulder angle: the direction to the wrist, corrected for the bend of the elbow.
+~ زاوية الكتف: الاتجاه إلى الرسغ مع تصحيح انثناء الكوع.
+139 The wrist makes up the rest, so the gripper has the tilt we asked for.
+~ الرسغ يكمل الباقي ليأخذ الماسك الميل المطلوب.
+140 Return all four angles in degrees.
+~ نرجّع الزوايا الأربعة بالدرجات.
+
+## ik(): the best solution your servos can do ~ ik(): أفضل حل تستطيعه السيرفوهات
+143-145 `ik` returns servo numbers, or `None` with a reason.
+~ الدالة `ik` ترجّع أرقام السيرفوهات أو `None` مع السبب.
+146-147 The lengths, and the reason to give if nothing works.
+~ الأطوال، والسبب الذي نذكره لو لم ينجح شيء.
+148-151 Try each tilt, straight down first. No solution? Try the next.
+~ نجرب كل ميل، العمودي أولًا. لا يوجد حل؟ نجرب التالي.
+152-154 The elbow must stay at least 15 mm above the table.
+~ يجب أن يبقى الكوع 15 ملليمترًا على الأقل فوق الطاولة.
+155-157 Turn each real angle into this servo's number. `zip` walks through two lists side by side.
+~ نحوّل كل زاوية حقيقية إلى رقم السيرفو. الأمر `zip` يمشي على قائمتين معًا.
+158-160 A servo can only do 0 to 180. If it would need more, leave this tilt.
+~ السيرفو يعمل من 0 إلى 180 فقط. لو احتاج أكثر نترك هذا الميل.
+161 Round it and save it under its channel number.
+~ نقرّبه ونحفظه تحت رقم قناته.
+162-164 This `else` belongs to the `for`: it runs only when no servo failed. Add the fixed wrist roll and return the solution.
+~ الكلمة `else` هنا تابعة لـ `for`: تعمل فقط لو لم يفشل أي سيرفو. نضيف دوران الرسغ الثابت ونرجّع الحل.
+165 No tilt worked: return the reason.
+~ لم ينجح أي ميل: نرجّع السبب.
+
+## Camera calibration: pixel → millimetre ~ معايرة الكاميرا: من البكسل إلى الملليمتر
+168 Comment: a heading for this part.
+~ تعليق: عنوان لهذا الجزء.
+170-174 `fit_camera` learns the link between the picture and the table. It needs at least 4 points.
+~ الدالة `fit_camera` تتعلم العلاقة بين الصورة والطاولة. تحتاج 4 نقاط على الأقل.
+175-176 Two lists: where the camera saw the block (pixels), and where the gripper was (mm).
+~ قائمتان: أين رأت الكاميرا المكعب (بكسل) وأين كان الماسك (ملليمتر).
+177-178 If the points lie almost on one line, the result would be useless.
+~ لو النقاط على خط واحد تقريبًا فالنتيجة بلا فائدة.
+179-181 `findHomography` finds a 3×3 matrix `H` that maps one flat surface to another, with perspective.
+~ الدالة `findHomography` تجد مصفوفة 3×3 اسمها `H` تحوّل سطحًا مستويًا إلى آخر مع المنظور.
+182-183 Test it: send the points through `H` and measure the error of each in mm.
+~ نختبرها: نمرر النقاط عبر `H` ونقيس خطأ كل نقطة بالملليمتر.
+184-185 The typical grab height is the median. Return everything.
+~ ارتفاع الإمساك المعتاد هو القيمة الوسطى. ونرجّع كل شيء.
+188-192 `pixel_to_xy`: use `H` to turn one pixel into x and y in mm.
+~ الدالة `pixel_to_xy`: تستخدم `H` لتحويل بكسل واحد إلى x وy بالملليمتر.
+
+## How much space the gripper needs ~ المساحة التي يحتاجها الماسك
+195-197 The outline of the open gripper as the camera sees it, measured in 28 recorded picks.
+~ حدود الماسك المفتوح كما تراه الكاميرا، مقاسة من 28 عملية التقاط مسجلة.
+200-202 `gripper_zone`: where would the open gripper be if it came down on this block?
+~ الدالة `gripper_zone`: أين سيكون الماسك المفتوح لو نزل على هذا المكعب؟
+203-204 The block's place on the table in mm.
+~ مكان المكعب على الطاولة بالملليمتر.
+205 The inverse matrix goes the other way: from mm to pixels.
+~ المصفوفة العكسية تعمل بالعكس: من ملليمتر إلى بكسل.
+206-207 Take a second point 10 mm further from the base.
+~ نأخذ نقطة ثانية أبعد عن القاعدة بـ10 ملليمترات.
+208-209 The step between the two points in the picture shows the direction "away from the base". Make its length 1.
+~ الفرق بين النقطتين في الصورة يوضح اتجاه «بعيدًا عن القاعدة». نجعل طوله 1.
+210 Turn it by a quarter: the direction along the fingers.
+~ نديره ربع دورة: الاتجاه على طول الأصابع.
+211 Place the outline around the block in these directions.
+~ نضع حدود الماسك حول المكعب بهذه الاتجاهات.
+214-216 `inside_area`: may we pick here? Only inside the area that was calibrated, or up to 40 pixels outside.
+~ الدالة `inside_area`: هل يمكن الالتقاط هنا؟ فقط داخل المنطقة المعايرة أو حتى 40 بكسل خارجها.
+217-221 Put a "rubber band" around all calibration points and measure the distance to it (positive = inside).
+~ نلف «رباطًا مطاطيًا» حول نقاط المعايرة ونقيس المسافة إليه (موجب = بالداخل).
+
+## The grab height ~ ارتفاع الإمساك
+224-230 `fit_grasp_height`: small measuring errors make the table look a bit sloped to the arm. The description explains why we follow that slope.
+~ الدالة `fit_grasp_height`: أخطاء القياس الصغيرة تجعل الطاولة تبدو مائلة قليلًا للذراع. الوصف يشرح لماذا نتبع هذا الميل.
+231-233 Two points at least.
+~ نقطتان على الأقل.
+234-235 For each point: how far from the base (`r`) and how high (`z`).
+~ لكل نقطة: بعدها عن القاعدة (`r`) وارتفاعها (`z`).
+236-237 If all points are equally far away, no slope can be seen.
+~ لو كل النقاط على نفس البعد فلا يمكن معرفة الميل.
+238-239 `polyfit` draws the best straight line through the points.
+~ الدالة `polyfit` ترسم أفضل خط مستقيم بين النقاط.
+242-246 `grasp_z_at`: the grab height at a place. Without a line, use the one typical height.
+~ الدالة `grasp_z_at`: ارتفاع الإمساك عند مكان معيّن. بدون خط نستخدم الارتفاع المعتاد.
+247-248 Read the height from the line, but at most 20 mm beyond the measured range.
+~ نقرأ الارتفاع من الخط، لكن بحد أقصى 20 ملليمترًا خارج المدى المقاس.
+
+## Everything together ~ كل شيء معًا
+251-252 `targets_for_pixel` is what `kin_sort.py` calls: pixel in, servo numbers out.
+~ الدالة `targets_for_pixel` هي التي يستدعيها `kin_sort.py`: يدخل بكسل وتخرج أرقام السيرفوهات.
+253-254 Pixel → place in mm → grab height.
+~ بكسل ← مكان بالملليمتر ← ارتفاع الإمساك.
+255-257 Calculate the grab position, or explain why it can't be reached.
+~ نحسب وضع الإمساك أو نشرح لماذا لا يمكن الوصول إليه.
+258-260 The same for a point 60 mm higher.
+~ نفس الشيء لنقطة أعلى بـ60 ملليمترًا.
+261 Return both positions and the place in mm.
+~ نرجّع الوضعين والمكان بالملليمتر.
+
+## Self-test without the arm ~ اختبار ذاتي بدون الذراع
+264 Comment: a heading for this part.
+~ تعليق: عنوان لهذا الجزء.
+266-269 Use made-up lengths, so the test doesn't depend on your calibration.
+~ نستخدم أطوالًا وهمية حتى لا يعتمد الاختبار على معايرتك.
+270-274 Made-up reference poses for the four joints.
+~ أوضاع مرجعية وهمية للمفاصل الأربعة.
+275-276 `seed(1)` gives the same "random" points every time. Prepare the counters.
+~ الأمر `seed(1)` يعطي نفس النقاط «العشوائية» كل مرة. ونجهز العدادات.
+277-282 Try 2,000 random points. Count those that can't be reached.
+~ نجرب 2000 نقطة عشوائية، ونعدّ التي لا يمكن الوصول إليها.
+283-287 Go from position to angles and back to position. We must land on the same point; keep the worst error.
+~ نذهب من المكان إلى الزوايا ثم نعود إلى المكان. يجب أن نصل لنفس النقطة، ونحتفظ بأسوأ خطأ.
+288 Print the result.
+~ نطبع النتيجة.
+289-291 An example that shows the effect of rounding servo numbers to whole degrees.
+~ مثال يوضح تأثير تقريب أرقام السيرفو إلى درجات صحيحة.
+292-294 Now test the camera part with a made-up view.
+~ الآن نختبر جزء الكاميرا بمنظور وهمي.
+295-299 Make six points and add a random error of up to 2 mm, as in real life.
+~ نصنع ست نقاط ونضيف خطأ عشوائيًا حتى 2 ملليمتر كما في الواقع.
+300-301 Fit the camera to them and print the remaining errors.
+~ نعاير الكاميرا عليها ونطبع الأخطاء المتبقية.
+304-305 `python kinematics.py` runs this test. It needs no arm and no camera.
+~ الأمر `python kinematics.py` يشغّل هذا الاختبار، ولا يحتاج ذراعًا ولا كاميرا.

@@ -1,0 +1,170 @@
+# arm.py
+T The messenger between Python and the Arduino ~ الرسول بين بايثون والأردوينو
+> Every Python program that moves the arm uses this file. It opens the USB port, sends text commands, waits for the answer, and loads the saved poses. A pose is a saved position of the arm: one angle for each servo.
+< كل برنامج بايثون يحرّك الذراع يستخدم هذا الملف. يفتح منفذ USB، ويرسل الأوامر النصية، وينتظر الرد، ويحمّل الأوضاع المحفوظة. الوضع (pose) هو مكان محفوظ للذراع: زاوية لكل سيرفو.
+
+## Help text, imports and settings ~ نص الشرح والاستيراد والإعدادات
+1-18 Text between triple quotes is the file's description. It shows how to use the file from Python and from the command line. The program also prints it as help.
+~ النص بين علامات التنصيص الثلاثية هو وصف الملف. يوضح كيف تستخدمه من بايثون ومن سطر الأوامر. والبرنامج يطبعه أيضًا كمساعدة.
+19-22 Tools that come with Python: `json` (read and write data files), `sys` (what was typed in the command line), `time` (waiting), `Path` (file locations).
+~ أدوات تأتي مع بايثون: `json` (قراءة وكتابة ملفات البيانات)، `sys` (ما كُتب في سطر الأوامر)، `time` (الانتظار)، `Path` (أماكن الملفات).
+24 `serial` comes from the pyserial package. It talks over the USB cable.
+~ المكتبة `serial` من حزمة pyserial، وهي التي تتحدث عبر كابل USB.
+26 The Windows port of the Arduino. Change this if yours has another number.
+~ منفذ الأردوينو في ويندوز. غيّره لو كان رقم المنفذ عندك مختلفًا.
+27 The channels where your servos are plugged in: 0 base, 1 shoulder, 2 elbow, 4 wrist roll, 7 wrist pitch, 8 gripper.
+~ القنوات الموصّل عليها السيرفوهات: 0 القاعدة، 1 الكتف، 2 الكوع، 4 دوران الرسغ، 7 ميل الرسغ، 8 الماسك.
+28 The gripper's channel, with a name so we don't have to remember 8.
+~ قناة الماسك، أعطيناها اسمًا حتى لا نحفظ الرقم 8.
+29 `poses.json`, in the same folder as this file.
+~ الملف `poses.json` في نفس مجلد هذا الملف.
+
+## Loading and saving poses ~ تحميل وحفظ الأوضاع
+32 `def` starts a function: a named piece of work.
+~ الكلمة `def` تبدأ دالة: عمل له اسم يمكن استدعاؤه.
+33-34 If the file exists, read its text and turn it into a Python dictionary (name → value).
+~ لو الملف موجود، نقرأ النص ونحوّله إلى قاموس بايثون (اسم ← قيمة).
+35 No file yet: give back an empty dictionary.
+~ لا يوجد ملف بعد: نرجّع قاموسًا فارغًا.
+38-39 The opposite: turn the dictionary into tidy text and write it to the file.
+~ العكس: نحوّل القاموس إلى نص مرتب ونكتبه في الملف.
+
+## The Arm class: opening and closing ~ الكلاس Arm: الفتح والإغلاق
+42 A `class` keeps data and functions together. One `Arm` object is one connected arm.
+~ الكلاس `class` يجمع البيانات والدوال معًا. كل كائن `Arm` هو ذراع متصلة.
+43 `__init__` runs when you write `Arm()`. `self` means "this arm".
+~ الدالة `__init__` تعمل عندما تكتب `Arm()`. الكلمة `self` معناها «هذه الذراع».
+44 Opens the port at 9600 baud, like the Arduino. One read waits at most 0.05 s, so nothing freezes.
+~ يفتح المنفذ بسرعة 9600 مثل الأردوينو. كل قراءة تنتظر 0.05 ثانية كحد أقصى حتى لا يتجمد البرنامج.
+45 Opening the port restarts the Uno, so wait 2.2 s until it is ready.
+~ فتح المنفذ يعيد تشغيل الأردوينو، لذلك ننتظر 2.2 ثانية حتى يجهز.
+46 Holds a half-received line until the rest of it arrives.
+~ يحتفظ بالسطر الذي وصل نصفه حتى يصل الباقي.
+47 Asks the Uno whether it knows the pause command (newer firmware).
+~ يسأل الأردوينو هل يعرف أمر الإيقاف المؤقت (النسخة الأحدث).
+48 A place for a function that says "stand still". `kin_sort.py` puts its hand check here.
+~ مكان لدالة تقول «قف». البرنامج `kin_sort.py` يضع هنا فحص وجود اليد.
+49 Counts how often the arm was stopped.
+~ يعدّ كم مرة توقفت الذراع.
+51-52 `__enter__` lets you write `with Arm() as arm:`.
+~ الدالة `__enter__` تسمح لك بكتابة `with Arm() as arm:`.
+54-55 `__exit__` runs when the `with` block ends, even after an error. It closes the port.
+~ الدالة `__exit__` تعمل عند نهاية `with` حتى لو حدث خطأ، وتغلق المنفذ.
+57-58 Closes the port, so other programs can use it.
+~ يغلق المنفذ حتى تستطيع البرامج الأخرى استخدامه.
+
+## Does the Arduino know "pause"? ~ هل يعرف الأردوينو أمر الإيقاف؟
+60-62 The idea: send `~speed 4`. The newer program removes the `~` and answers "speed 4"; the older one doesn't understand and answers "?".
+~ الفكرة: نرسل `~speed 4`. البرنامج الأحدث يزيل `~` ويرد "speed 4"، والأقدم لا يفهم ويرد "?".
+63 Try up to 4 times, because the Uno may still be starting.
+~ نحاول 4 مرات كحد أقصى لأن الأردوينو ربما ما زال يبدأ.
+64 Send the question. `b"..."` means bytes, the raw form that travels over the cable.
+~ نرسل السؤال. الصيغة `b"..."` معناها بايتات، وهي الشكل الخام الذي ينتقل في الكابل.
+65-66 Wait up to 1 second for an answer.
+~ ننتظر الرد ثانية واحدة كحد أقصى.
+67-68 Read a line. Is it one of the two answers we expect?
+~ نقرأ سطرًا. هل هو أحد الردين المتوقعين؟
+69-71 Throw away late answers to earlier questions.
+~ نتخلص من الردود المتأخرة على الأسئلة السابقة.
+72 True if it starts with "speed", so it can pause.
+~ النتيجة True لو بدأ بكلمة "speed"، أي أنه يعرف الإيقاف.
+73 No answer after 4 tries: stop with a clear message.
+~ لا رد بعد 4 محاولات: نتوقف برسالة واضحة.
+
+## Reading one line ~ قراءة سطر واحد
+75-76 `_line` returns the next complete line, or an empty one if none has arrived yet.
+~ الدالة `_line` ترجّع السطر الكامل التالي، أو سطرًا فارغًا لو لم يصل شيء بعد.
+77-78 If we don't have a full line yet, read what is waiting and add it. `\n` is the end of a line.
+~ لو لا يوجد سطر كامل بعد، نقرأ ما وصل ونضيفه. الرمز `\n` هو نهاية السطر.
+79-80 Still not complete: return empty.
+~ ما زال غير مكتمل: نرجّع فارغًا.
+81-82 Cut off the first line, keep the rest for next time, and return the line.
+~ نقطع أول سطر، ونحتفظ بالباقي للمرة القادمة، ونرجّع السطر.
+
+## Moving one servo ~ تحريك سيرفو واحد
+84-85 `move(4, 120)` moves channel 4 to 120° and waits until it arrives.
+~ الأمر `move(4, 120)` يحرّك القناة 4 إلى 120 درجة وينتظر حتى تصل.
+86 Round to a whole number and keep it between 0 and 180.
+~ نقرّب إلى رقم صحيح ونحصره بين 0 و180.
+87 Send for example `4 120`. The `f"..."` form puts values into text.
+~ نرسل مثلًا `4 120`. الصيغة `f"..."` تضع القيم داخل النص.
+88-91 Wait for a line that starts with "ch ", the Arduino's "I have arrived".
+~ ننتظر سطرًا يبدأ بـ "ch "، وهو رد الأردوينو «لقد وصلت».
+92 Nothing after 15 s: raise an error.
+~ لا شيء بعد 15 ثانية: نعلن خطأ.
+
+## Moving many servos, with a safety stop ~ تحريك عدة سيرفوهات مع توقف للأمان
+94-100 The most important function here. Description: servos move together, and if `self.hold` says True, the arm stops and waits.
+~ أهم دالة في هذا الملف. الوصف: السيرفوهات تتحرك معًا، ولو قالت `self.hold` القيمة True تقف الذراع وتنتظر.
+101 Cleans the targets: whole numbers between 0 and 180.
+~ ينظف الأهداف: أرقام صحيحة بين 0 و180.
+102-103 Nothing to move: finished.
+~ لا يوجد شيء للتحريك: انتهينا.
+104-107 Before the start: if a hand is there, count it and wait until the hand is gone.
+~ قبل البداية: لو توجد يد نسجّل ذلك وننتظر حتى تختفي.
+108 Builds one command, for example `m 0 115 1 168`.
+~ يبني أمرًا واحدًا، مثل `m 0 115 1 168`.
+109 Sends it.
+~ يرسله.
+110 `end` is the latest allowed time; `stopped` remembers whether we asked for a pause.
+~ المتغير `end` هو آخر وقت مسموح، و`stopped` يتذكر هل طلبنا الإيقاف.
+111 While the arm is moving, keep checking:
+~ أثناء حركة الذراع نستمر في الفحص:
+112 Has the answer of `hold()` changed? (A hand came in, or it left.)
+~ هل تغيّر رد `hold()`؟ (دخلت يد أو خرجت.)
+113-114 Flip the state, and count it when it is a new stop.
+~ نعكس الحالة، ونعدّها لو كانت توقفًا جديدًا.
+115-116 Send `!` to pause or `~` to go on.
+~ نرسل `!` للإيقاف أو `~` للاستكمال.
+117-118 While paused, keep moving the time limit, because waiting on purpose is not an error.
+~ أثناء الإيقاف نؤجل المهلة، لأن الانتظار المقصود ليس خطأ.
+119 Look for an answer.
+~ ننظر هل وصل رد.
+120-123 "moved" means finished. If we were paused at that moment, first tell the Uno to go on, so it isn't stuck for the next move.
+~ الكلمة "moved" معناها انتهى. ولو كنا متوقفين في هذه اللحظة نخبر الأردوينو أولًا أن يستكمل حتى لا يتعطل في الحركة التالية.
+124-126 "?" or "usage" means the Uno didn't understand: wrong firmware, so explain what to do.
+~ الرد "?" أو "usage" معناه أن الأردوينو لم يفهم: برنامج خاطئ عليه، فنشرح ما يجب فعله.
+127 No answer in time: error.
+~ لا رد في الوقت المحدد: خطأ.
+
+## Going to a saved pose ~ الذهاب إلى وضع محفوظ
+129-130 `go("home")` moves to a pose by its name.
+~ الأمر `go("home")` يتحرك إلى وضع باسمه.
+131 Use the poses we were given, or load them from the file.
+~ نستخدم الأوضاع المعطاة، أو نحمّلها من الملف.
+132-133 Unknown name: show which names do exist.
+~ اسم غير معروف: نعرض الأسماء الموجودة.
+134 In the file the channels are text (`"0"`), so `int(c)` makes them numbers; then move them all together.
+~ في الملف أرقام القنوات مكتوبة كنص (`"0"`)، فيحوّلها `int(c)` إلى أرقام، ثم نحركها معًا.
+
+## The command line ~ سطر الأوامر
+137 `main` handles `python arm.py ...`. `argv` is the list of words you typed after the file name.
+~ الدالة `main` تنفذ `python arm.py ...`. المتغير `argv` هو قائمة الكلمات المكتوبة بعد اسم الملف.
+138-140 Nothing typed, or help requested: print the description from the top of the file.
+~ لم تكتب شيئًا أو طلبت المساعدة: يطبع الوصف الموجود أول الملف.
+141 The first word is the command; the rest are its arguments.
+~ أول كلمة هي الأمر، والباقي تفاصيله.
+142 Load the poses.
+~ تحميل الأوضاع.
+143-147 `list`: print every pose and its angles in one line each.
+~ الأمر `list`: يطبع كل وضع وزواياه، كل واحد في سطر.
+148-149 `show home`: print one pose.
+~ الأمر `show home`: يطبع وضعًا واحدًا.
+150-155 `delete name`: `pop` removes it from the dictionary. If it was there, save the file again.
+~ الأمر `delete name`: الدالة `pop` تحذفه من القاموس. لو كان موجودًا نحفظ الملف من جديد.
+156-159 `go home`: first check that the pose exists, before the arm is opened.
+~ الأمر `go home`: نتأكد أولًا أن الوضع موجود قبل فتح الذراع.
+160-162 Open the arm, move, close it automatically.
+~ نفتح الذراع، نتحرك، ثم تُغلق تلقائيًا.
+163-166 `set 4 120`: move one servo.
+~ الأمر `set 4 120`: تحريك سيرفو واحد.
+167-168 Anything else: show the help.
+~ أي شيء آخر: نعرض المساعدة.
+
+## The start of the program ~ بداية البرنامج
+171 True only when you run this file yourself, not when another file imports it.
+~ صحيح فقط عندما تشغّل هذا الملف بنفسك، وليس عندما يستورده ملف آخر.
+172-173 Try to run `main` with the typed words (`sys.argv[0]` is the file name, so skip it).
+~ نحاول تشغيل `main` بالكلمات المكتوبة (`sys.argv[0]` هو اسم الملف، لذلك نتخطاه).
+174-175 If the port can't be opened, explain it instead of showing a long error.
+~ لو لم يُفتح المنفذ نشرح السبب بدل عرض خطأ طويل.

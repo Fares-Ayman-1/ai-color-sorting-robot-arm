@@ -1,0 +1,39 @@
+<section class="file" id="start">
+<header class="fhead">
+<div class="pair"><h2 class="en" lang="en" dir="ltr">Start here.</h2><h2 class="ar" lang="ar" dir="rtl">ابدأ من هنا.</h2></div>
+<div class="pair lead"><p class="en" lang="en" dir="ltr">Read the files in this order. Each file is cut into blocks. In each block you see a few lines of your real code, and under them what they do.</p><p class="ar" lang="ar" dir="rtl">اقرأ الملفات بهذا الترتيب. كل ملف مقسّم إلى أجزاء، وفي كل جزء ترى سطورًا من الكود الحقيقي وتحتها شرح ما تفعله.</p></div>
+</header>
+<ul class="cards">{{CARDS}}</ul>
+
+<article class="block"><div class="pair"><h3 class="en" lang="en" dir="ltr">What happens when you put down one red block</h3><h3 class="ar" lang="ar" dir="rtl">ماذا يحدث عندما تضع مكعبًا أحمر واحدًا</h3></div>
+<ol class="steps">
+<li><a class="tag" dir="ltr" href="#f6-5">kin_sort.py</a><div class="pair"><p class="en" lang="en" dir="ltr">A thread reads the camera all the time and looks for hands.</p><p class="ar" lang="ar" dir="rtl">خيط مستقل يقرأ الكاميرا طوال الوقت ويبحث عن الأيدي.</p></div></li>
+<li><a class="tag" dir="ltr" href="#f4-10">detect.py</a><div class="pair"><p class="en" lang="en" dir="ltr">It compares the picture with the empty table, finds the block, and says: red, at this pixel.</p><p class="ar" lang="ar" dir="rtl">يقارن الصورة بالطاولة الفارغة ويجد المكعب ويقول: أحمر، عند هذا البكسل.</p></div></li>
+<li><a class="tag" dir="ltr" href="#f5-11">kinematics.py</a><div class="pair"><p class="en" lang="en" dir="ltr">It turns the pixel into millimetres, and the millimetres into an angle for each servo.</p><p class="ar" lang="ar" dir="rtl">يحوّل البكسل إلى ملليمترات، ثم يحوّل الملليمترات إلى زاوية لكل سيرفو.</p></div></li>
+<li><a class="tag" dir="ltr" href="#f6-2">kin_sort.py</a><div class="pair"><p class="en" lang="en" dir="ltr">It runs the steps in order: open, go above, go down, close, lift, carry, open, go home.</p><p class="ar" lang="ar" dir="rtl">ينفذ الخطوات بالترتيب: افتح، اذهب فوقه، انزل، أغلق، ارفع، احمل، افتح، ارجع.</p></div></li>
+<li><a class="tag" dir="ltr" href="#f3-3">sort.py</a><div class="pair"><p class="en" lang="en" dir="ltr">It makes each long move safe: shoulder up, turn while high, shoulder down.</p><p class="ar" lang="ar" dir="rtl">يجعل كل حركة طويلة آمنة: الكتف لأعلى، الدوران وهي مرتفعة، الكتف لأسفل.</p></div></li>
+<li><a class="tag" dir="ltr" href="#f2-7">arm.py</a><div class="pair"><p class="en" lang="en" dir="ltr">It sends one line of text over USB, and pauses the arm if a hand appears.</p><p class="ar" lang="ar" dir="rtl">يرسل سطرًا نصيًا واحدًا عبر USB، ويوقف الذراع مؤقتًا لو ظهرت يد.</p></div></li>
+<li><a class="tag" dir="ltr" href="#f1-7">servo_control.ino</a><div class="pair"><p class="en" lang="en" dir="ltr">The Arduino moves all the servos together, smoothly, and answers "moved".</p><p class="ar" lang="ar" dir="rtl">الأردوينو يحرك كل السيرفوهات معًا بنعومة ثم يرد "moved".</p></div></li>
+</ol></article>
+
+<article class="block"><div class="pair"><h3 class="en" lang="en" dir="ltr">Signs you will meet often</h3><h3 class="ar" lang="ar" dir="rtl">رموز ستقابلها كثيرًا</h3></div>
+<dl class="signs">
+<div><dt dir="ltr"><code>def name(x):</code></dt><dd class="pair"><p class="en" lang="en" dir="ltr">Makes a function: a piece of work with a name. <code dir="ltr">x</code> is what you give it.</p><p class="ar" lang="ar" dir="rtl">ينشئ دالة: عمل له اسم. والمتغير <code dir="ltr">x</code> هو ما تعطيه لها.</p></dd></div>
+<div><dt dir="ltr"><code>return x</code></dt><dd class="pair"><p class="en" lang="en" dir="ltr">Ends the function and gives back <code dir="ltr">x</code>.</p><p class="ar" lang="ar" dir="rtl">ينهي الدالة ويرجّع <code dir="ltr">x</code>.</p></dd></div>
+<div><dt dir="ltr"><code>{"home": 90}</code></dt><dd class="pair"><p class="en" lang="en" dir="ltr">A dictionary: you look up a value by its name.</p><p class="ar" lang="ar" dir="rtl">قاموس: تبحث عن القيمة باسمها.</p></dd></div>
+<div><dt dir="ltr"><code>[a for a in list if …]</code></dt><dd class="pair"><p class="en" lang="en" dir="ltr">Makes a new list: take every <code dir="ltr">a</code> for which the condition is true.</p><p class="ar" lang="ar" dir="rtl">يصنع قائمة جديدة: خذ كل <code dir="ltr">a</code> يحقق الشرط.</p></dd></div>
+<div><dt dir="ltr"><code>a if ok else b</code></dt><dd class="pair"><p class="en" lang="en" dir="ltr">Gives <code dir="ltr">a</code> when <code dir="ltr">ok</code> is true, otherwise <code dir="ltr">b</code>.</p><p class="ar" lang="ar" dir="rtl">يعطي <code dir="ltr">a</code> لو كان <code dir="ltr">ok</code> صحيحًا، وإلا <code dir="ltr">b</code>.</p></dd></div>
+<div><dt dir="ltr"><code>max(lo, min(hi, x))</code></dt><dd class="pair"><p class="en" lang="en" dir="ltr">Keeps <code dir="ltr">x</code> between <code dir="ltr">lo</code> and <code dir="ltr">hi</code>.</p><p class="ar" lang="ar" dir="rtl">يحصر <code dir="ltr">x</code> بين <code dir="ltr">lo</code> و<code dir="ltr">hi</code>.</p></dd></div>
+<div><dt dir="ltr"><code>picture[y1:y2, x1:x2]</code></dt><dd class="pair"><p class="en" lang="en" dir="ltr">Cuts a rectangle out of a picture. Rows (y) come first.</p><p class="ar" lang="ar" dir="rtl">يقص مستطيلًا من الصورة. الصفوف (y) تأتي أولًا.</p></dd></div>
+<div><dt dir="ltr"><code>with … as arm:</code></dt><dd class="pair"><p class="en" lang="en" dir="ltr">Opens something and closes it by itself at the end.</p><p class="ar" lang="ar" dir="rtl">يفتح شيئًا ويغلقه تلقائيًا في النهاية.</p></dd></div>
+<div><dt dir="ltr"><code>try / except / finally</code></dt><dd class="pair"><p class="en" lang="en" dir="ltr">Try this; if it fails, do that; and always do the last part.</p><p class="ar" lang="ar" dir="rtl">جرّب هذا، ولو فشل افعل ذاك، ونفّذ الجزء الأخير دائمًا.</p></dd></div>
+</dl></article>
+
+<article class="block"><div class="pair"><h3 class="en" lang="en" dir="ltr">The data files</h3><h3 class="ar" lang="ar" dir="rtl">ملفات البيانات</h3></div>
+<dl class="signs">
+<div><dt dir="ltr"><code>poses.json</code></dt><dd class="pair"><p class="en" lang="en" dir="ltr">Saved poses: for each name, one angle per servo channel.</p><p class="ar" lang="ar" dir="rtl">الأوضاع المحفوظة: لكل اسم زاوية لكل قناة سيرفو.</p></dd></div>
+<div><dt dir="ltr"><code>kinematics.json</code></dt><dd class="pair"><p class="en" lang="en" dir="ltr">Your calibration: arm lengths, joint poses, gripper angles and camera points.</p><p class="ar" lang="ar" dir="rtl">معايرتك: أطوال الذراع وأوضاع المفاصل وزوايا الماسك ونقاط الكاميرا.</p></dd></div>
+<div><dt dir="ltr"><code>vision.json</code></dt><dd class="pair"><p class="en" lang="en" dir="ltr">The work area in the picture and the smallest object size.</p><p class="ar" lang="ar" dir="rtl">منطقة العمل في الصورة وأصغر حجم للقطعة.</p></dd></div>
+<div><dt dir="ltr"><code>requirements.txt</code></dt><dd class="pair"><p class="en" lang="en" dir="ltr">The three packages to install: pyserial, opencv-python and numpy.</p><p class="ar" lang="ar" dir="rtl">الحزم الثلاث المطلوب تثبيتها: pyserial وopencv-python وnumpy.</p></dd></div>
+</dl></article>
+</section>

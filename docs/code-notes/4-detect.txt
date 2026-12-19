@@ -1,0 +1,308 @@
+# detect.py
+T The eyes: finding blocks, colours and hands ~ العيون: إيجاد المكعبات والألوان والأيدي
+> This file looks at one camera picture and answers three questions: where are the blocks, what colour are they, and is a hand in view? It compares the picture with a picture of the empty table. It uses OpenCV (`cv2`) for images and NumPy (`np`) for fast maths on all the pixels at once.
+< هذا الملف ينظر إلى صورة من الكاميرا ويجيب عن ثلاثة أسئلة: أين المكعبات؟ ما لونها؟ وهل توجد يد؟ يقارن الصورة بصورة الطاولة الفارغة. يستخدم OpenCV (`cv2`) للصور وNumPy (`np`) للحساب السريع على كل البكسلات مرة واحدة.
+
+## Help text and imports ~ نص الشرح والاستيراد
+1-19 The description: how to run it, the keys, and why shadows are ignored (a shadow makes the table darker but doesn't change its colour).
+~ الوصف: طريقة التشغيل والمفاتيح، ولماذا نتجاهل الظل (الظل يجعل الطاولة أغمق لكنه لا يغيّر لونها).
+20-22 Python's own tools for data files, the command line and file locations.
+~ أدوات بايثون لملفات البيانات وسطر الأوامر وأماكن الملفات.
+24-25 OpenCV for pictures, NumPy for number tables. A picture is a table of numbers: 480 rows × 640 columns × 3 colours (blue, green, red).
+~ مكتبة OpenCV للصور وNumPy لجداول الأرقام. الصورة هي جدول أرقام: 480 صفًا × 640 عمودًا × 3 ألوان (أزرق، أخضر، أحمر).
+
+## The limits, measured on the real table ~ الحدود المقاسة على الطاولة الحقيقية
+27 The settings file: the work area and the smallest object size.
+~ ملف الإعدادات: منطقة العمل وأصغر حجم للقطعة.
+28 How much the colour must change before a pixel counts as "something new".
+~ كم يجب أن يتغير اللون حتى نعتبر البكسل «شيئًا جديدًا».
+29 Darker than 30% of the empty table is a black object, not a shadow.
+~ أغمق من 30% من الطاولة الفارغة يعني قطعة سوداء وليس ظلًا.
+30 The calibration was made on the centre of "block plus its small shadow". This is the usual difference: 19 pixels left and 9 down.
+~ المعايرة تمت على مركز «المكعب مع ظله الصغير». هذا هو الفرق المعتاد: 19 بكسل يسارًا و9 لأسفل.
+31 Anything bigger than this is not a single block.
+~ أي شيء أكبر من هذا ليس مكعبًا واحدًا.
+32 Skin has a stronger colour than this; the tan bowl is weaker.
+~ لون الجلد أقوى من هذه القيمة، ولون الطبق البيج أضعف منها.
+33-34 How many pixels (in a small 320×240 picture) make a hand, or something very big.
+~ عدد البكسلات (في صورة صغيرة 320×240) الذي يعني يدًا أو شيئًا كبيرًا جدًا.
+35-36 Less colour than this is just the white board.
+~ لون أضعف من هذا هو مجرد اللوح الأبيض.
+37-38 Sizes that tell one block from several blocks touching each other.
+~ أحجام تفرّق بين مكعب واحد وعدة مكعبات متلاصقة.
+39 At least 35% of the view must be white, otherwise it isn't our table.
+~ يجب أن يكون 35% على الأقل من الصورة أبيض، وإلا فهذه ليست طاولتنا.
+40 If the whole picture changes colour this much, a hand is covering the camera.
+~ لو تغيّر لون الصورة كلها بهذا القدر فهناك يد تغطي الكاميرا.
+41 The colours used for drawing boxes, in OpenCV's order blue, green, red.
+~ الألوان المستخدمة لرسم المربعات، بترتيب OpenCV: أزرق ثم أخضر ثم أحمر.
+
+## Loading and saving the settings ~ تحميل وحفظ الإعدادات
+44-48 Start with default values, then replace them with the ones from `vision.json` if it exists. `roi` is the "region of interest": the work area.
+~ نبدأ بقيم افتراضية ثم نستبدلها بقيم `vision.json` لو كان موجودًا. الكلمة `roi` تعني منطقة العمل.
+51-52 Write the settings back to the file.
+~ نكتب الإعدادات في الملف.
+
+## Naming a colour ~ تسمية اللون
+55-56 `color_name` gets all the pixels of one object in HSV form. H = hue (which colour), S = saturation (how strong), V = value (how bright).
+~ الدالة `color_name` تأخذ كل بكسلات القطعة بصيغة HSV. الحرف H هو نوع اللون، وS قوة اللون، وV درجة الإضاءة.
+57 Splits them into three lists.
+~ تقسمها إلى ثلاث قوائم.
+58 Keep only pixels that are colourful and not too dark.
+~ نحتفظ فقط بالبكسلات الملونة وغير المظلمة جدًا.
+59-60 If fewer than 40% are colourful, the object is white, black or grey: "other".
+~ لو أقل من 40% منها ملوّن فالقطعة بيضاء أو سوداء أو رمادية: "other".
+61 From here on, look only at the hue.
+~ من هنا ننظر إلى نوع اللون فقط.
+62-66 For each colour, what share of the pixels falls in its hue range? Red sits at both ends of the colour circle, so it needs two ranges.
+~ لكل لون: ما نسبة البكسلات التي تقع في مداه؟ الأحمر يقع عند طرفي دائرة الألوان، لذلك يحتاج مدَيين.
+67-68 Take the colour with the biggest share, but only if it has more than half; otherwise "other".
+~ نأخذ اللون صاحب أكبر نسبة، بشرط أن تزيد على النصف، وإلا "other".
+
+## Comparing with the empty table ~ المقارنة مع الطاولة الفارغة
+71-78 `compare`: the description of its three answers: `light`, `change` and `gain`.
+~ الدالة `compare`: وصف إجاباتها الثلاث: `light` و`change` و`gain`.
+79 Divide the new picture by the empty one, pixel by pixel. 1 = the same, 0.5 = half as bright. The `+ 1` avoids dividing by zero.
+~ نقسم الصورة الجديدة على الصورة الفارغة لكل بكسل. القيمة 1 معناها نفس الشيء و0.5 نصف الإضاءة. إضافة `1` تمنع القسمة على صفر.
+80 The typical (median) ratio of the whole picture is the camera's own change of brightness. `[::4, ::4]` looks at every 4th pixel only, for speed.
+~ النسبة الوسطى للصورة كلها هي تغيّر إضاءة الكاميرا نفسها. الصيغة `[::4, ::4]` تأخذ بكسلًا من كل 4 لزيادة السرعة.
+81 Take that change out.
+~ نزيل هذا التغيّر.
+82 The average of the three colours: how bright each pixel is.
+~ متوسط الألوان الثلاثة: درجة إضاءة كل بكسل.
+83 The trick against shadows. In a shadow all three colours drop equally, so this is close to 0. On a block they change differently, so it is big.
+~ الحيلة ضد الظل. في الظل تنخفض الألوان الثلاثة بنفس القدر فتكون القيمة قريبة من 0. على المكعب تتغير بشكل مختلف فتكون كبيرة.
+84 Return all three.
+~ نرجّع الثلاثة.
+
+## Removing the camera's colour tint ~ إزالة صبغة الكاميرا
+87-88 `on_white`: make the picture look as if the board were pure white.
+~ الدالة `on_white`: تجعل الصورة كأن اللوح أبيض تمامًا.
+89 Find the board's present colour: the median of the picture.
+~ نعرف لون اللوح الحالي: القيمة الوسطى للصورة.
+90-91 Build a small conversion table (for the values 0 to 255) that turns this colour into neutral white, and use it on every pixel.
+~ نبني جدول تحويل صغيرًا (للقيم من 0 إلى 255) يحوّل هذا اللون إلى أبيض محايد، ونطبقه على كل بكسل.
+
+## Small tools for shapes ~ أدوات صغيرة للأشكال
+94-95 `blobs`: from a mask (a yes/no picture) to a list of outlines.
+~ الدالة `blobs`: من قناع (صورة نعم/لا) إلى قائمة حدود الأشكال.
+96 A 5×5 square used as a brush.
+~ مربع 5×5 نستخدمه كفرشاة.
+97 "Open": removes tiny dots.
+~ عملية «الفتح»: تزيل النقاط الصغيرة.
+98 "Close": fills small holes.
+~ عملية «الإغلاق»: تملأ الثقوب الصغيرة.
+99 `findContours` walks around each white patch and returns its outline.
+~ الأمر `findContours` يمشي حول كل بقعة بيضاء ويرجّع حدودها.
+102-104 `middle`: the centre of gravity of an outline. "Moments" are sums over the shape; dividing them gives the average x and y.
+~ الدالة `middle`: مركز ثقل الشكل. الـ moments هي مجاميع على الشكل، وقسمتها تعطي متوسط x وy.
+
+## The exact point to grab ~ نقطة الإمساك الدقيقة
+107-112 `grab_center`: the arm was calibrated on "block plus its small shadow", so we must return that same point. The description explains it.
+~ الدالة `grab_center`: تمت معايرة الذراع على «المكعب مع ظله الصغير»، لذلك يجب أن نرجّع نفس النقطة. الوصف يشرح ذلك.
+113 The centre of the block itself.
+~ مركز المكعب نفسه.
+114 The usual place of the wanted point: the centre plus the normal shift.
+~ المكان المعتاد للنقطة المطلوبة: المركز زائد الإزاحة العادية.
+115-116 Look for the bigger shape (block with shadow) that contains our block.
+~ نبحث عن الشكل الأكبر (المكعب مع الظل) الذي يحتوي على مكعبنا.
+117-119 If its centre is within 10 pixels of the usual place, trust the measurement.
+~ لو مركزه على بعد 10 بكسل أو أقل من المكان المعتاد نثق في القياس.
+120 Otherwise use the usual shift.
+~ وإلا نستخدم الإزاحة المعتادة.
+
+## One block or several? ~ مكعب واحد أم عدة مكعبات؟
+123-124 `is_several`: are blocks touching each other?
+~ الدالة `is_several`: هل توجد مكعبات متلاصقة؟
+125 The patch's area in pixels.
+~ مساحة البقعة بالبكسل.
+126 The "convex hull" is the shape of a rubber band around the patch. If the patch fills less than 94% of it, the outline has dents.
+~ الـ convex hull هو شكل رباط مطاطي حول البقعة. لو البقعة تملأ أقل من 94% منه فالحدود بها انبعاجات.
+127-128 Very big, or big with dents: several blocks.
+~ كبيرة جدًا، أو كبيرة وبها انبعاجات: عدة مكعبات.
+129 Take the hue of the colourful pixels.
+~ نأخذ نوع اللون للبكسلات الملونة.
+130-131 Not enough colour to decide: say "one".
+~ لا يوجد لون كافٍ للحكم: نعتبره مكعبًا واحدًا.
+132-133 The shares of red, yellow, green and blue, sorted from small to big.
+~ نسب الأحمر والأصفر والأخضر والأزرق مرتبة من الصغير للكبير.
+134 `shares[-2]` is the second biggest. If a second colour covers more than 25%, there are two blocks.
+~ القيمة `shares[-2]` هي ثاني أكبر نسبة. لو لون ثانٍ يغطي أكثر من 25% فهناك مكعبان.
+
+## detect(): finding everything on the table ~ detect(): إيجاد كل شيء على الطاولة
+137-142 The main function of this file. The description lists what it returns for each object.
+~ الدالة الرئيسية في هذا الملف. الوصف يعرض ما ترجّعه لكل قطعة.
+143 The work area: the saved box, or the whole picture if there is none.
+~ منطقة العمل: المربع المحفوظ أو الصورة كلها لو لا يوجد.
+144 Cut out the work area and blur it a little. Blur removes camera noise.
+~ نقص منطقة العمل ونموّهها قليلًا. التمويه يزيل تشويش الكاميرا.
+145 Change the colours from BGR to HSV.
+~ نحوّل الألوان من BGR إلى HSV.
+146 The same again, after taking out the camera's tint.
+~ نفس الشيء بعد إزالة صبغة الكاميرا.
+147 No shadow outlines yet.
+~ لا توجد حدود ظل حتى الآن.
+148-149 If we don't know the empty table, take everything that is colourful.
+~ لو لا نعرف شكل الطاولة الفارغة نأخذ كل ما هو ملوّن.
+150-152 If we do: cut and blur the empty picture the same way and compare the two.
+~ لو نعرفها: نقص ونموّه الصورة الفارغة بنفس الطريقة ونقارنهما.
+153-155 A pixel belongs to an object if its colour changed AND it has a real colour of its own, OR if it is very dark.
+~ البكسل جزء من قطعة لو تغيّر لونه وله لون حقيقي، أو لو كان مظلمًا جدًا.
+156 A second mask that includes shadows; `grab_center` needs it.
+~ قناع ثانٍ يشمل الظلال، تحتاجه الدالة `grab_center`.
+158 The list of results.
+~ قائمة النتائج.
+159 Keep only outlines that are big enough.
+~ نحتفظ فقط بالحدود الكبيرة بما يكفي.
+160-161 For each one, measure its area.
+~ لكل واحدة نقيس المساحة.
+162-163 Draw it filled in white on a black picture. Now we know which pixels are inside.
+~ نرسمها ممتلئة بالأبيض على صورة سوداء. الآن نعرف البكسلات التي بداخلها.
+164 Its middle; the grab point starts at the same place.
+~ منتصفها، ونقطة الإمساك تبدأ من نفس المكان.
+165-166 Improve the grab point with the shadow measurement.
+~ نحسّن نقطة الإمساك بقياس الظل.
+167 The smallest upright rectangle around it.
+~ أصغر مستطيل مستقيم حولها.
+168-171 Save the colour, the grab point and the box. Adding `x0` and `y0` turns positions in the cut-out into positions in the full picture.
+~ نحفظ اللون ونقطة الإمساك والمستطيل. إضافة `x0` و`y0` تحوّل المكان من الصورة المقصوصة إلى الصورة الكاملة.
+172-175 Save the area, the middle, whether it is several blocks, and its corner points.
+~ نحفظ المساحة والمنتصف وهل هي عدة مكعبات ونقاط أركانها.
+176-177 `edge` is true when it touches the border of the work area.
+~ القيمة `edge` تكون صحيحة لو لمست القطعة حدود منطقة العمل.
+178 Return the list, biggest first.
+~ نرجّع القائمة، الأكبر أولًا.
+
+## Learning the empty table ~ تعلّم شكل الطاولة الفارغة
+181-185 `learn_empty` makes a picture of the empty table, even when blocks are already on it: it paints over them.
+~ الدالة `learn_empty` تصنع صورة للطاولة الفارغة حتى لو كانت عليها مكعبات: تدهن فوقها.
+186-187 A plain picture filled with the table's typical colour.
+~ صورة سادة مملوءة بلون الطاولة المعتاد.
+188-190 Copy only the work area into it, because bowls outside can be tan like skin.
+~ ننسخ فيها منطقة العمل فقط، لأن الأطباق خارجها قد يكون لونها قريبًا من الجلد.
+191-192 A hand in there? Refuse and say why.
+~ توجد يد؟ نرفض ونذكر السبب.
+193 Work on a copy, so the original stays untouched.
+~ نعمل على نسخة حتى لا تتغير الصورة الأصلية.
+194 For every colourful object in the picture:
+~ لكل قطعة ملونة في الصورة:
+195-196 Something very big that comes in from the edge: refuse.
+~ شيء كبير جدًا داخل من الحافة: نرفض.
+197-198 A bowl at the edge may stay: it is part of the empty table.
+~ الطبق عند الحافة يبقى: هو جزء من الطاولة الفارغة.
+199-201 A larger box around the block: 70 pixels more on each side.
+~ مربع أكبر حول المكعب: 70 بكسل زيادة من كل جانب.
+202-203 Find the dark pixels there: less than 88% of the normal brightness, which means shadow.
+~ نجد البكسلات الداكنة: أقل من 88% من الإضاءة العادية، أي الظل.
+204-205 Mark the block itself, with 6 pixels extra around it.
+~ نعلّم المكعب نفسه مع 6 بكسل زيادة حوله.
+206 Group pixels that touch each other: block and shadow become one group.
+~ نجمع البكسلات المتلامسة: المكعب وظله يصبحان مجموعة واحدة.
+207-209 `hole` is the group in the middle (our block), made a bit larger. These are the pixels to paint over.
+~ المتغير `hole` هو المجموعة التي في الوسط (مكعبنا) بعد تكبيرها قليلًا. هذه هي البكسلات التي سندهنها.
+210 `inpaint` fills the hole with the colours around it, as if the block had never been there.
+~ الأمر `inpaint` يملأ الفراغ بالألوان المحيطة، كأن المكعب لم يكن موجودًا.
+211 Return the clean picture. `None` means "no problem".
+~ نرجّع الصورة النظيفة. القيمة `None` معناها «لا توجد مشكلة».
+
+## Finding a hand ~ اكتشاف اليد
+214-218 `find_hand`: returns a box around a hand, or `None`. The orange and black robot doesn't count.
+~ الدالة `find_hand`: ترجّع مربعًا حول اليد أو `None`. الروبوت البرتقالي والأسود لا يُحسب.
+219-220 Work on small 320×240 pictures, because this runs on every frame and must be fast.
+~ نعمل على صور صغيرة 320×240 لأن هذا يتم مع كل صورة ويجب أن يكون سريعًا.
+221 Compare with the empty table.
+~ نقارن مع الطاولة الفارغة.
+222-223 The whole picture has changed colour: a hand covers most of it. Return a box around everything.
+~ تغيّر لون الصورة كلها: يد تغطي معظمها. نرجّع مربعًا حول الصورة كلها.
+224 `new` = pixels that are not part of the empty table.
+~ المتغير `new` = البكسلات التي ليست من الطاولة الفارغة.
+225-226 Take out the camera's change and convert to HSV.
+~ نزيل تغيّر الكاميرا ونحوّل إلى HSV.
+227 Skin: new, a reddish-orange hue, medium colour strength, not dark.
+~ الجلد: جديد، ولونه برتقالي محمر، وقوة لونه متوسطة، وليس مظلمًا.
+228 Check two things: skin pixels with the hand limit, then anything new with the "huge" limit.
+~ نفحص شيئين: بكسلات الجلد بحد اليد، ثم أي شيء جديد بحد «الضخم».
+229 Remove tiny dots.
+~ نزيل النقاط الصغيرة.
+230 Count and measure the connected patches.
+~ نعدّ ونقيس البقع المتصلة.
+231-232 Take the biggest patch. Number 0 is the background, so skip it.
+~ نأخذ أكبر بقعة. الرقم 0 هو الخلفية فنتخطاه.
+233-235 Big enough? Scale its box up to the full picture and return it.
+~ كبيرة بما يكفي؟ نكبّر المربع إلى حجم الصورة الكاملة ونرجّعه.
+236 Nothing found: no hand.
+~ لم نجد شيئًا: لا توجد يد.
+
+## Drawing on the video ~ الرسم على الفيديو
+239-240 `draw` works on a copy of the picture.
+~ الدالة `draw` تعمل على نسخة من الصورة.
+241-243 A thin white frame shows the work area.
+~ إطار أبيض رفيع يوضح منطقة العمل.
+244-247 For each object, get its box, its centre and its drawing colour.
+~ لكل قطعة نأخذ المربع والمركز ولون الرسم.
+248-251 Draw the box, a dot at the centre, and a text with colour and position.
+~ نرسم المربع ونقطة في المركز ونصًا باللون والمكان.
+252-255 At the bottom, write the number of objects and the keys. Return the picture.
+~ في الأسفل نكتب عدد القطع والمفاتيح. ثم نرجّع الصورة.
+
+## Opening the right camera ~ فتح الكاميرا الصحيحة
+258-259 `open_camera`: Windows has two ways to open a camera, so try both.
+~ الدالة `open_camera`: ويندوز لديه طريقتان لفتح الكاميرا فنجرب الاثنتين.
+260-265 Open it and try up to 10 pictures. The first good one means it works.
+~ نفتحها ونجرب حتى 10 صور. أول صورة سليمة معناها أنها تعمل.
+266-267 It didn't work: let go of it. `None` = no camera.
+~ لم تعمل: نتركها. القيمة `None` = لا توجد كاميرا.
+270-271 `table_share`: what part of the view is bright and without colour, like our white table?
+~ الدالة `table_share`: ما نسبة الصورة الفاتحة عديمة اللون، مثل طاولتنا البيضاء؟
+272-274 Make it 640×480, cut out the work area, change to HSV.
+~ نجعلها 640×480 ونقص منطقة العمل ونحوّل إلى HSV.
+275 The share of pixels that are bright (V > 150) and have little colour (S < 70).
+~ نسبة البكسلات الفاتحة (V > 150) وقليلة اللون (S < 70).
+278-281 `open_table_camera`: Windows can swap camera numbers, so we find the one that sees the table.
+~ الدالة `open_table_camera`: ويندوز قد يبدّل أرقام الكاميرات، لذلك نبحث عن التي ترى الطاولة.
+282 Try the preferred number first, then the others from 0 to 3.
+~ نجرب الرقم المفضل أولًا ثم الباقي من 0 إلى 3.
+283-286 No picture: go to the next one. `continue` skips the rest of this round.
+~ لا توجد صورة: ننتقل للتالية. الكلمة `continue` تتخطى باقي هذه الدورة.
+287-290 Read 25 pictures so the camera can set its brightness; keep the last good one.
+~ نقرأ 25 صورة حتى تضبط الكاميرا إضاءتها، ونحتفظ بآخر صورة سليمة.
+291-294 If enough of it is white, this is the table: return the camera and its number.
+~ لو كان الأبيض كافيًا فهذه هي الطاولة: نرجّع الكاميرا ورقمها.
+295-296 Otherwise say so and close this camera.
+~ وإلا نذكر ذلك ونغلق هذه الكاميرا.
+297 No camera sees the table.
+~ لا توجد كاميرا ترى الطاولة.
+
+## main(): the test program ~ main(): برنامج التجربة
+300-301 Use the camera number you typed, or 1.
+~ نستخدم رقم الكاميرا الذي كتبته أو 1.
+302-307 Open it. If that fails, print what to try.
+~ نفتحها. لو فشلت نطبع ما يمكن تجربته.
+308-311 Load the settings and prepare the variables. `steady` counts how long the scene stays the same.
+~ نحمّل الإعدادات ونجهز المتغيرات. المتغير `steady` يعدّ كم مرة بقي المشهد كما هو.
+312-314 Print the help, then repeat forever. `try` makes sure the camera is closed at the end.
+~ نطبع المساعدة ثم نكرر باستمرار. الكلمة `try` تضمن إغلاق الكاميرا في النهاية.
+315-318 Read a picture; stop if the camera is gone.
+~ نقرأ صورة، ونتوقف لو انقطعت الكاميرا.
+319-320 Find the objects, draw them and show the window.
+~ نجد القطع ونرسمها ونعرض النافذة.
+322-325 Make a rough list of what we see (in steps of 25 pixels) and compare it with the last one.
+~ نصنع قائمة تقريبية لما نراه (بخطوات 25 بكسل) ونقارنها بالسابقة.
+326-327 Unchanged for 8 pictures: print it once.
+~ لم تتغير لمدة 8 صور: نطبعها مرة واحدة.
+329 Wait 1 ms for a key.
+~ ننتظر 1 ملّي ثانية لضغطة مفتاح.
+330-331 q, Esc or closing the window ends the program.
+~ المفتاح q أو Esc أو إغلاق النافذة ينهي البرنامج.
+332-335 r: you draw the work area with the mouse and it is saved.
+~ المفتاح r: ترسم منطقة العمل بالماوس ويتم حفظها.
+336-338 b: remember this picture as the empty table.
+~ المفتاح b: نتذكر هذه الصورة كطاولة فارغة.
+339-340 c: forget it.
+~ المفتاح c: ننساها.
+341-346 + and − change the smallest allowed object size by 200 pixels and save it.
+~ المفتاحان + و− يغيّران أصغر حجم مسموح بمقدار 200 بكسل ويحفظانه.
+347-349 `finally` always runs: let go of the camera and close the windows.
+~ الكلمة `finally` تعمل دائمًا: نترك الكاميرا ونغلق النوافذ.
+352-353 Start `main` when this file is run directly.
+~ نشغّل `main` عند تشغيل الملف مباشرة.
