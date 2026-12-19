@@ -13,9 +13,10 @@ misbehave, check the power and the wires before the code.**
 | Upload fails with "port busy" | same as above | close the Serial Monitor and all scripts |
 | Keys change the numbers in `arm_control.py` but nothing moves | a **different sketch** is on the Uno (an old test sketch answered `DONE` to `show`) | upload `servo_control/servo_control.ino` again; `show` must list `ch 0: …us now …` |
 | `the Uno did not understand 'm …'` | old firmware without the `m` command | upload `servo_control.ino` again |
-| Nothing moves at all, no error | servo power switch off, or `V+` not connected | switch on; measure 5 V at the `V+`/`GND` terminal |
+| Nothing moves at all, no error | power strip off, the series link or a rail wire is loose, or `V+` not connected | switch on; measure 5.5 to 6.0 V at the `V+`/`GND` screws. Much less means one supply is off, or the series link is wrong |
 | No reply / timeout, Uno seems frozen | loose I2C (`SDA`/`SCL`) or servo wire | check every wire, then reset the Uno |
-| Servos shake, twitch, or "vibrate" when several move | supply voltage dips | capacitors across `V+`/`GND` (2 × 1000 µF here), thick short power wires; `V+` should stay above ~4.7 V while moving |
+| Servos shake, twitch, or "vibrate" when several move | supply voltage dips | a second 1000 µF capacitor beside the first (one is fitted here); thick short power wires straight to the screws instead of through the breadboard rail; `V+` should stay above ~4.7 V while moving |
+| The breadboard rail or a power wire gets warm | more current than it is made for | switch off; run thick wires from the supplies [straight to the screws](01-parts-and-wiring.md#the-breadboard-rail-is-the-weak-point) |
 | One servo hums and gets hot | pushed past its end, or the joint is blocked | set a narrower range with `limit`; check nothing blocks the joint |
 | The arm jumps at full speed on the very first move | the PCA9685 lost power, so positions are unknown | normal after power-up — that is why programs go home first. Keep the PCA9685 powered between runs |
 | Every program starts with a 2-second pause | opening the port resets the Uno; `Arm()` waits 2.2 s for it to boot | normal |
@@ -34,7 +35,7 @@ misbehave, check the power and the wires before the code.**
 | A blue or black block is "other" | by design: only red, green, yellow have their own bowl | — |
 | A white or grey block is not seen at all | it looks like a shadow on the white board | use coloured blocks |
 | `hand in view - waiting` but there is no hand | something skin-coloured is on the board (wood, cardboard, a beige block) | press `b`: that spot is learned as part of the table. If it comes back, take the thing away or raise `SKIN` in `detect.py` |
-| The arm does not stop for a hand | glove or sleeve, or very different light or skin tone | pull the sleeve up; lower `SKIN` (for pale skin) or `HAND_PIXELS` in `detect.py`. Use the power switch in an emergency |
+| The arm does not stop for a hand | glove or sleeve, or very different light or skin tone | pull the sleeve up; lower `SKIN` (for pale skin) or `HAND_PIXELS` in `detect.py`. Use the switch of the power strip in an emergency |
 | It stays on `learning the empty table` | something keeps moving in the picture, or the light flickers | keep still for a second, steady the camera |
 | `put blocks down` with a block clearly visible | the block is outside the work-area box, or smaller than `min_area` | move it inside; lower `min_area` with `-` in `detect.py` |
 

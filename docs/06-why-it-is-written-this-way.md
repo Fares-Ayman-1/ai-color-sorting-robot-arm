@@ -44,7 +44,7 @@ General rules the code follows:
 * The **Uno** does the real-time part: steady servo motion that a Windows program could
   not time reliably.
 * The **PCA9685** generates the servo pulses in hardware for 16 channels, so the pulses
-  never jitter, and it takes the servo power from its own 5 V input. A servo pulled
+  never jitter, and it takes the servo power from its own `V+` input. A servo pulled
   straight from the Uno's pins and 5 V would brown out the Uno.
 
 ## A simple text protocol
@@ -65,9 +65,16 @@ Python can simply say "0–180" without knowing microseconds.
 ## Power and capacitors
 
 With three servos the arm started to shake and twitch, even though each servo was fine
-alone. The cause: the 5 V line dips for a moment when several servos start at once. A 1000 µF capacitor across `V+`/`GND` fixed it; with more servos the shaking came
+alone. The cause: the servo supply (one 5 V supply then) dips for a moment when several
+servos start at once. A 1000 µF capacitor across `V+`/`GND` fixed it; with more servos the shaking came
 back and a second 1000 µF fixed it again. Once a "broken" servo turned out to be fine —
 it was the voltage dips. Lesson: **check the power first** when servos misbehave.
+
+The power side was changed later: two supplies in series (about 6.1 V) instead of one 5 V
+supply, a breadboard rail, one capacitor, and no switch in the servo wire. The higher voltage
+gives a little more room before a dip matters, but the thin rail takes some of it away again.
+If the shaking returns, the first things to try are the second capacitor and thick wires
+straight to the screws ([details](01-parts-and-wiring.md#the-breadboard-rail-is-the-weak-point)).
 
 ## Smooth motion
 
@@ -199,7 +206,8 @@ A hand stops the arm in the **middle** of a move, so the pause is in the Uno: on
 knows where on the path the servos are. The laptop just sends `!` and `~`.
 
 This is a convenience, not a safety system. A camera can miss a gloved hand or a sleeve, and
-it needs some tenths of a second. The switch that cuts the servo power is the emergency stop.
+it needs some tenths of a second. The switch of the power strip, which cuts both servo
+supplies, is the emergency stop.
 
 ## Recording runs
 

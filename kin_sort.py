@@ -19,7 +19,7 @@ If it says so but there is no hand: press b, then it learns that spot as part of
 Shadows are ignored. Put down as many blocks as you like: it sorts them one after another,
 the one with the most room around it first. The open gripper needs space: leave about one
 and a half block widths free between the blocks.
-The camera can miss a hand: the servo power switch is the real emergency stop.
+The camera can miss a hand: the switch of the power strip is the real emergency stop.
 """
 import sys
 import threading

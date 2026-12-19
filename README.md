@@ -4,7 +4,8 @@ A webcam looks down at the table, finds an object and its colour, inverse kinema
 works out the servo angles, and the arm picks the object up and drops it in the bowl
 for its colour (red, green, yellow, everything else = other).
 
-Hardware: Arduino Uno on COM6 + PCA9685 servo board (I2C 0x40) + 5 V 10 A supply,
+Hardware: Arduino Uno on COM6 + PCA9685 servo board (I2C 0x40) + two supplies in series
+(2.5 V 20 A + 3.6 V 10 A, about 6.1 V) through a breadboard power rail with one 1000 µF capacitor,
 servos on channels 0 base, 1 shoulder, 2 elbow, 4 gripper roll, 7 wrist pitch, 8 gripper.
 USB webcam (camera number 0; try 1 if the picture is the laptop camera).
 
@@ -38,7 +39,8 @@ It runs by itself: it finds the camera that sees the white table, learns the tab
 * `--manual` waits for `g` before every pick; `--record` saves webcam pictures of every
   pick in `recordings\`.
 
-The camera can miss a hand (a glove, a long sleeve), so keep the servo power switch in reach.
+The camera can miss a hand (a glove, a long sleeve), so keep the switch of the power strip
+in reach: it turns both servo supplies off and is the emergency stop.
 
 ## Files
 

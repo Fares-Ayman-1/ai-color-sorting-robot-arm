@@ -17,6 +17,10 @@ works, and why it is written the way it is.
 (source: [`explainer.html`](explainer.html)). Click the board to place a block and watch the simulated arm compute its angles
 and run the whole pick, using this arm's real calibration.
 
+**3D wiring page:** live at <https://robot-arm-explainer.vercel.app/wiring-3d.html>
+(source: [`wiring-3d.html`](wiring-3d.html)). Watch every wire being connected, then connect
+them yourself: a wrong wire is refused and explained.
+
 ## In one minute
 
 * A **USB webcam** looks down at a white table and finds a block and its colour

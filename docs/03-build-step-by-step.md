@@ -48,10 +48,13 @@ Serial Monitor (9600 baud, Newline).
 **Goal:** one servo moves, powered correctly.
 **Do:**
 
-1. Wire the Uno to the PCA9685 and the power supply to `V+`/`GND` with the switch and
-   both capacitors — see [1. Parts and wiring](01-parts-and-wiring.md). Supply still **off**.
-2. Plug **one** servo (no arm attached yet) into channel **1**.
-3. Switch the servo power on. In the Serial Monitor type `1 90`, then `1 60`, then `1 120`.
+1. Wire the Uno to the PCA9685, and the two supplies through the power rail (with the
+   capacitor) to `V+`/`GND` — see [1. Parts and wiring](01-parts-and-wiring.md). Power strip
+   still **off**.
+2. With no servo plugged in, switch the power strip on and measure `V+` to `GND`: it must be
+   5.5 to 6.0 V. Switch it off again.
+3. Plug **one** servo (no arm attached yet) into channel **1**.
+4. Switch the power strip on. In the Serial Monitor type `1 90`, then `1 60`, then `1 120`.
 
 **Check:** the servo turns smoothly each time and the Uno replies `ch 1 -> 60 deg`.
 It must not shake or buzz when it stands still.
@@ -85,7 +88,7 @@ python arm_control.py
 **Check:** each key pair moves the right joint: ← → base, ↑ ↓ shoulder, A D elbow,
 S W roll, J L wrist, Z X gripper. Note which way the gripper opens.
 If the arm shakes with several servos moving, the supply voltage is dipping: check the
-capacitors (this happened here, see [why](06-why-it-is-written-this-way.md#power-and-capacitors)).
+capacitor, or add a second one beside it (this happened here, see [why](06-why-it-is-written-this-way.md#power-and-capacitors)).
 
 ## Step 6 — Lay out the table
 
@@ -115,7 +118,7 @@ Move the arm with the keys, and press **P** to save each pose in turn:
 
 **Check:** `python arm.py list` shows the five poses. Then quit `arm_control.py` (q) and
 test the path to a bowl the way the sorter will drive it — shoulder up, turn, shoulder
-down ([why](06-why-it-is-written-this-way.md#the-carry-path)). Hand on the power switch:
+down ([why](06-why-it-is-written-this-way.md#the-carry-path)). Hand on the switch of the power strip:
 
 ```powershell
 python -c "import sort; from arm import Arm, load_poses; p = load_poses(); a = Arm(); sort.carry(a, p, 'home'); sort.carry(a, p, 'red'); sort.carry(a, p, 'home'); a.close()"
@@ -201,7 +204,7 @@ open gripper is around the block. Test near, far, left and right.
 ## Step 11 — Sort!
 
 **Goal:** the robot sorts by colour.
-**Do:** hand on the power switch.
+**Do:** hand on the switch of the power strip.
 
 ```powershell
 python kin_sort.py 0
