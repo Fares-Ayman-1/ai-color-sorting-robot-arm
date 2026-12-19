@@ -38,6 +38,10 @@ button:hover:not(:disabled){transform:translateY(-2px)}
 button:focus-visible,select:focus-visible,input:focus-visible,svg:focus-visible,a:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
 button.go{background:var(--gold);border-color:var(--gold);color:var(--navy);box-shadow:0 10px 26px -12px rgba(211,174,108,.7)}
 button.go:hover:not(:disabled){background:var(--goldb)}
+a.btn{display:inline-flex;align-items:center;gap:10px;min-height:48px;margin:6px 0 10px;padding:8px 24px;border-radius:999px;background:var(--gold);color:var(--navy);font-weight:600;font-size:16px;line-height:1.25;text-decoration:none;box-shadow:0 10px 26px -12px rgba(211,174,108,.7);transition:transform .35s var(--ease),background .18s}
+a.btn:hover{background:var(--goldb);transform:translateY(-2px)}
+a.btn svg{width:22px;height:22px;flex:none}
+@media(prefers-reduced-motion:reduce){a.btn{transition:none}a.btn:hover{transform:none}}
 button:disabled{opacity:.45;cursor:default}
 /* navy bands */
 #hero,footer{--ink:var(--cream);--mute:rgba(245,241,234,.66);--panel:var(--dcard);--line:#3C507E;color:var(--ink);
@@ -115,6 +119,7 @@ ol.build p{margin:0;font-size:15px;color:var(--mute)}
 <div class="eyebrow">Live simulator</div>
 <h1>A camera finds the blocks. Geometry moves the arm.</h1>
 <p class="lead">A six-servo arm, an Arduino Uno and a laptop webcam that sort red, green and yellow blocks into bowls, one after another and without a key press. Click the board to add a block, click a block to take it away, then press <b>Sort all</b>. Put a hand in at any time: the arm stops. The simulator uses this arm's real measurements, calibration and bowl poses.</p>
+<a class="btn" href="wiring-3d.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.5 20.5 7v10L12 21.5 3.5 17V7zM3.5 7 12 11.8 20.5 7M12 11.8v9.7"/></svg>Connect the wires in 3D</a>
 <nav><ul class="scroll">
 <li><a href="#parts">How the parts talk</a></li><li><a href="#colour">Seeing colour</a></li><li><a href="#safe">Hands and shadows</a></li><li><a href="#ease">Smooth motion</a></li><li><a href="#build">Build it</a></li><li><a href="#lessons">Lessons</a></li><li><a href="https://github.com/Fares-Ayman-1/ai-color-sorting-robot-arm">Code on GitHub</a></li>
 </ul></nav>
