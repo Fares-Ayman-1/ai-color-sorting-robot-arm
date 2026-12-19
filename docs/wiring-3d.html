@@ -91,13 +91,15 @@ ul.chk{margin:0;padding-left:20px;display:grid;gap:7px}
   <details><summary>Connect by name (keyboard)</summary><div class="in"><label>From <select id="f1"></select></label><label>To <select id="f2"></select></label><button class="go" id="join">Connect</button></div></details>
  </div>
  <div id="c-live" hidden style="display:grid;gap:12px">
-  <div class="row"><button class="go" id="sw">Servo power: off</button></div>
+  <div class="row"><button class="go" id="sw">Power strip: off</button></div>
   <div><div class="lad"><div>Supply 2<br>+2.5 V</div><div>Supply 1<br>+3.6 V</div></div><div class="lad2"><span>0 V</span><span>2.5 V</span><span>6.1 V</span></div></div>
   <details open><summary>Check before the first real power-on</summary><ul class="chk">
    <li><b>Measure V+ first, with the servos unplugged.</b> 3.6 + 2.5 = 6.1 V. Small MG90S servos and this kind of servo board are meant for about 6 V at most. If a supply has a small adjusting screw, turn it down until you read 5.5 to 6.0 V.</li>
-   <li><b>The limit is 10 A, not 30 A.</b> In series the same current flows through both, so the smaller supply decides.</li>
+   <li><b>The breadboard rail is the weak point.</b> Breadboards are typically rated for 2 to 3 A, and six servos can pull more. A hot contact can melt, and the voltage drops on the way. Better: thick wires from the supplies straight to the V+ and GND screws, and only the capacitor in the rail, joined to the same screws.</li>
+   <li><b>No switch in the servo wire.</b> Then the power strip is the emergency stop: both supplies on one strip with a switch, within reach of your hand.</li>
+   <li><b>The supplies can give 10 A, not 30 A.</b> In series the same current flows through both, so the smaller supply decides.</li>
    <li><b>Both outputs must be isolated from mains earth.</b> With everything unplugged, a multimeter must show no connection between −V and the earth screw on either supply. If one is connected, do not put them in series.</li>
-   <li><b>Switch both supplies on together,</b> from one power strip. If one can be off while the other is on, put a diode across each output (stripe to +V, rated above 10 A) unless its data sheet says it is built in.</li>
+   <li><b>Switch both supplies on together.</b> If one can be off while the other is on, put a diode across each output (stripe to +V, rated above 10 A) unless its data sheet says it is built in.</li>
    <li><b>Cover the L, N and earth screws.</b> They carry mains voltage. Pull the plug before you touch any wire; if you have not wired mains before, let somebody who has do that part.</li>
   </ul></details>
  </div>
@@ -164,16 +166,16 @@ function psu(id,x,z,volt,amp,n){
 }
 psu('p2',-35,-14,'2.5','20',2);psu('p1',-19,-14,'3.6','10',1);
 // mains block (already wired)
-box(scene,5,3,9,mat('#f4f4f2',0,.5),-49,1.5,-13,.5);print(scene,4.6,8,-49,3.03,-13,(c,t)=>{t('MAINS',2.3,4,1.3,'#b3261e',Math.PI/2)});
-part('mains','Mains strip (already wired)',-49,5,-13);
+box(scene,5,3,9,mat('#f4f4f2',0,.5),-49,1.5,-13,.5);const strip=box(scene,5,.2,9,mat('#f4f4f2',0,.5),-49,3,-13,.1),rock=box(scene,2.4,.9,3.2,new THREE.MeshStandardMaterial({color:'#c22236',roughness:.35,emissive:'#ff2030',emissiveIntensity:0}),-49,3.3,-14.6,.25);
+print(scene,4.6,3,-49,3.14,-10.7,(c,t)=>{t('MAINS',2.3,1,1,'#b3261e');t('on / off',2.3,2.1,.8,'#0C1733')});
+part('mains','Power strip (already wired)',-49,5.6,-13);
 [['L',-11],['N',-13],['E',-15]].forEach(([k,z])=>term('m'+k,'Mains strip',"mains",-46.4,1.4,z,[1,.1,0],{mains:1}));
 
-// ---------- switch ----------
-const swg=new THREE.Group();swg.position.set(-5,0,-9);scene.add(swg);
-box(swg,6,3,5,mat('#30343e',0,.5),0,1.5,0,.4);const rock=box(swg,3.2,.9,2.4,new THREE.MeshStandardMaterial({color:'#c22236',roughness:.35,emissive:'#ff2030',emissiveIntensity:0}),0,3.15,0,.25);
-for(const s of[-1,1]){box(swg,1,.7,1.4,gold,s*3.3,1.2,0,.1)}
-print(swg,6,1.1,0,3.03,-1.8,(c,t)=>t('EMERGENCY STOP',3,.55,.62,'#E3C58A'));
-term('swI','Switch IN','sw',-8.6,1.4,-9,[-1,.5,.3]);term('swO','Switch OUT','sw',-1.4,1.4,-9,[1,.5,-.2]);part('sw','Servo power switch',-5,5.6,-9);
+// ---------- breadboard power rail ----------
+const rail=new THREE.Group();rail.position.set(-6,0,-10);scene.add(rail);box(rail,4,1.3,16,mat('#f3f1ea',0,.6),0,.65,0,.15);
+print(rail,4,16,0,1.33,0,(c,t)=>{c.fillStyle='#2f6fd6';c.fillRect(.3,1.4,.13,13.8);c.fillStyle='#d7263d';c.fillRect(3.57,1.4,.13,13.8);t('−',1.1,.75,1.3,'#2f6fd6');t('+',2.9,.75,1.3,'#d7263d');c.fillStyle='#3a3d45';for(let i=0;i<17;i++)for(const x of[1.1,2.9])c.fillRect(x-.17,1.75+i*.8,.34,.34)});
+for(const[k,z,n,u]of[['S',-5,'supply side',[-.25,1,.5]],['B',-10,'board side',[.35,1,-.1]],['C',-15,'capacitor',[.5,1,0]]]){term('b'+k+'-',`Rail − (${n})`,'bb',-6.9,1.4,z,u,{rail:1});term('b'+k+'+',`Rail + (${n})`,'bb',-5.1,1.4,z,u,{rail:1})}
+part('bb','Breadboard power rail',-6,5.6,-10);
 
 // ---------- PCA9685 board ----------
 const pca=new THREE.Group();pca.position.set(14,0,-3);scene.add(pca);
@@ -198,8 +200,8 @@ function cap(id,n,x){const g=new THREE.Group();g.position.set(x,0,-18);scene.add
  cyl(g,1.9,5.4,mat('#20356e',.1,.4),0,3.3,0);cyl(g,1.7,.15,metal,0,6.05,0);box(g,.1,5,1.5,mat('#dfe5f2'),-1.88,3.3,0,.03);
  print(g,3.2,3.2,0,6.14,0,(c,t)=>{t('1000 µF',1.6,1.2,.68,'#0C1733');t('16 V',1.6,2.05,.68,'#0C1733')},60);
  cyl(g,.16,2.6,metal,.8,.9,2).rotation.x=0;cyl(g,.16,1.8,metal,-.8,.7,2);for(const[s,h]of[[.8,.35],[-.8,.35]])box(g,.22,.2,2,metal,s,h,1,.05);
- term(id+'+',`Capacitor ${n} long leg (+)`,id,x+.8,2.2,-16,[.1,1,.5]);term(id+'-',`Capacitor ${n} stripe leg (−)`,id,x-.8,1.6,-16,[-.1,1,.5]);part(id,'Capacitor '+n,x,8,-18)}
-cap('c1',1,7);cap('c2',2,21);
+ term(id+'+','Capacitor long leg (+)',id,x+.8,2.2,-16,[.1,1,.5]);term(id+'-','Capacitor stripe leg (−)',id,x-.8,1.6,-16,[-.1,1,.5]);part(id,'Capacitor 1000 µF',x,8,-18)}
+cap('c1','',1);
 
 // ---------- Uno ----------
 const uno=new THREE.Group();uno.position.set(-11,0,9.5);scene.add(uno);
@@ -249,13 +251,12 @@ pose();
 // ---------- the wires ----------
 const W=[
  ['link','p2+','p1-',C.link,.34,'Power','Join the two supplies: the series link','From + of supply 2 to − of supply 1. Now supply 1 stands on top of supply 2 and the voltages add up: 2.5 V + 3.6 V = 6.1 V. This is the only wire between the two outputs.',{h:3}],
- ['gnd','p2-','tG',C.black,.34,'Power','The common minus goes to the board','− of supply 2 is the bottom of the stack: 0 V, called GND. It goes to the GND screw of the servo board. All parts share this 0 V.',{via:[[-30,2.6,-1.5],[-12,2.4,-1.8],[1,3,-5]],dir:-1}],
- ['plus','p1+','swI',C.red,.34,'Power','The top plus goes to the switch','+ of supply 1 is the top of the stack: 6.1 V. It goes to the switch first, not to the board.',{h:2.5}],
- ['vplus','swO','tV',C.red,.34,'Power','From the switch to V+','All servo current passes through this switch, so one push stops the arm. It is the real emergency stop: the laptop and the Uno stay on.',{via:[[3,5.5,-11.5],[11,6.2,-12.2]]}],
- ['c1m','c1-','tG',C.black,.2,'Capacitors','Capacitor 1: stripe leg to GND','The stripe marks the minus leg (the short one). Backwards, this kind of capacitor can burst, so check twice.',{h:2.4,dir:0}],
- ['c1p','c1+','tV',C.red,.2,'Capacitors','Capacitor 1: long leg to V+','It holds a little energy right next to the servos. When several start at once, it fills the voltage dip that made them shake.',{h:4.2,dir:0}],
- ['c2m','c2-','tG',C.black,.2,'Capacitors','Capacitor 2: stripe leg to GND','The same screw as capacitor 1. Side by side (in parallel) they add up to 2000 µF.',{h:4.2,dir:0}],
- ['c2p','c2+','tV',C.red,.2,'Capacitors','Capacitor 2: long leg to V+','With more than three servos one capacitor was not enough in this build. The second one stopped the shaking.',{h:2.4,dir:0}],
+ ['gnd','p2-','bS-',C.black,.34,'Power','The common minus goes to the rail','− of supply 2 is the bottom of the stack: 0 V, called GND. It goes to the − row of the breadboard rail. All holes of that row are joined inside.',{via:[[-30,2.6,-1.5],[-14,2.4,-1.2]],dir:-1}],
+ ['plus','p1+','bS+',C.red,.34,'Power','The top plus goes to the rail','+ of supply 1 is the top of the stack: 6.1 V. It goes to the + row of the rail. There is no switch in this wire, so the power strip is the emergency stop.',{h:3.5}],
+ ['rgnd','bB-','tG',C.black,.34,'Power','From the − row to the GND screw','The current of all six servos comes back through this wire and through the rail.',{via:[[-2,4.2,-11.2],[6,4.6,-12.3]],dir:-1}],
+ ['vplus','bB+','tV',C.red,.34,'Power','From the + row to the V+ screw','This feeds all six servos. A breadboard contact is made for small currents, so feel the rail after a minute of moving: if it is warm, take the supply wires straight to the screws.',{via:[[0,5.6,-12],[9,6.4,-13.4]]}],
+ ['c1m','c1-','bC-',C.black,.2,'Capacitor','Stripe leg to the − row','The stripe marks the minus leg (the short one). Backwards, this kind of capacitor can burst, so check twice.',{h:1.6,dir:0}],
+ ['c1p','c1+','bC+',C.red,.2,'Capacitor','Long leg to the + row','It holds a little energy near the servos. When several start at once, it fills the voltage dip that makes them shake. If they shake again, add a second one beside it.',{h:2.8,dir:0}],
  ['vcc','u5V','hVCC',C.red,.15,'Uno to board','5V to VCC','This powers only the small chip on the board. The servos get their power from the V+ screw.',{h:5.5}],
  ['gnd2','uG','hGND',C.black,.15,'Uno to board','GND to GND','Signals only make sense against the same 0 V. This wire gives the Uno and the board a common zero.',{h:8.5,dir:-1}],
  ['sda','uA4','hSDA',C.blue,.15,'Uno to board','A4 to SDA','SDA carries the data: which channel should go to which position.',{h:4.5,data:1}],
@@ -265,6 +266,8 @@ const W=[
  ['cam','l2','wUSB',C.usb,.3,'USB','Webcam to laptop','The pictures go to the laptop, where Python finds the blocks. The Uno never sees them.',{h:1.4,data:1,dir:-1}]
 ].map(([id,a,b,color,r,group,title,why,o])=>({id,a,b,color,r,group,title,why,dir:1,...o,done:false,g:0}));
 const keyOf=(a,b)=>[a,b].sort().join('|'),byKey=new Map(W.map(w=>[keyOf(w.a,w.b),w]));byKey.set(keyOf('uG2','hGND'),W.find(w=>w.id==='gnd2'));
+// every hole of one rail row is the same point, so any hole will do
+for(const[o,id]of[['p2-','gnd'],['p1+','plus'],['tG','rgnd'],['tV','vplus'],['c1-','c1m'],['c1+','c1p']])for(const k of'SBC')byKey.set(keyOf(o,'b'+k+(/[+V]$/.test(o)?'+':'-')),W.find(w=>w.id===id));
 
 function path(A,B,o){const a=A.p,b=B.p,d=a.distanceTo(b),k=Math.min(3,d*.22);const p=[a.clone(),a.clone().addScaledVector(A.up,k)];
  if(o.via)for(const q of o.via)p.push(V(...q));else{const m=a.clone().lerp(b,.5);m.y=Math.max(a.y,b.y)+(o.h??2)+d*.04;p.push(m)}
@@ -289,7 +292,7 @@ let rubber=null;function setRubber(a,q,color='#0C1733'){if(rubber){scene.remove(
 
 // ---------- labels ----------
 const L=[];function label(kind,p,text,id){const d=document.createElement('div');d.className='lb'+(kind==='part'?' part':'');d.textContent=text;$('labels').append(d);const o={d,p,kind,id,w:0};L.push(o);return o}
-for(const k in PARTS)label('part',PARTS[k].p,PARTS[k].name,k);for(const k in T)if(!T[k].mains)label('term',T[k].p.clone().add(V(0,1.1,0)),T[k].name.replace('Board pin ','').replace('Uno ','').replace(/Supply \d /,'').replace('Board ','').replace('Channel ','ch '),k);
+for(const k in PARTS)label('part',PARTS[k].p,PARTS[k].name,k);for(const k in T)if(!T[k].mains)label('term',T[k].p.clone().add(V(0,1.1,0)),T[k].name.replace('Board pin ','').replace('Uno ','').replace(/Supply \d /,'').replace('Board ','').replace('Channel ','ch ').replace(/ \((supply|board) side\)| \(capacitor\)/,''),k);
 const prj=V(0,0,0);function screen(p){prj.copy(p).project(cam);return[(prj.x+1)/2*size.w,(1-prj.y)/2*size.h,prj.z]}
 function layout(){const act=new Set([hover,sel?.id,...(target()?[target().a,target().b]:[])]),used=[];
  const items=L.map(o=>{const on=act.has(o.id)&&o.kind==='term',near=cam.position.distanceTo(o.p);return{o,on,near,pr:on?0:o.kind==='part'?1:2}}).sort((a,b)=>a.pr-b.pr||a.near-b.near);
@@ -322,7 +325,7 @@ function panel(){
  if(mode==='watch'){$('count').textContent=`Wire ${ix+1} of ${W.length}`;$('bar').style.width=(ix+1)/W.length*100+'%';$('title').textContent=t.title;$('why').textContent=t.why;$('play').textContent=playing?'Pause':ix===W.length-1?'Play again':'Play';$('prev').disabled=!ix;$('next').textContent=ix===W.length-1?'Now you':'Next'}
  if(mode==='build'){$('count').textContent=`${n} of ${W.length} wires, ${wrong} mistake${wrong===1?'':'s'}`;$('bar').style.width=n/W.length*100+'%';const fin=n===W.length;
   $('title').textContent=fin?'All connected!':t?t.title:'Connect any two points';$('why').textContent=fin?'Every wire is in the right place. Go to "Power on" and bring the arm to life.':t?'Drag from one gold ring to the other, or tap one and then the other.':'Drag from one point to another, or tap one and then the other. Turn on the help below if you are stuck.';$('undo').disabled=!order.length}
- if(mode==='live'){$('count').textContent='Everything connected';$('bar').style.width='100%';$('title').textContent=on?'The arm is alive':'Push the red switch';$('why').textContent='The moving dots show where current and data flow. Tap any connection point to measure its voltage against GND.';$('sw').textContent='Servo power: '+(on?'on':'off')}
+ if(mode==='live'){$('count').textContent='Everything connected';$('bar').style.width='100%';$('title').textContent=on?'The arm is alive':'Switch the power strip on';$('why').textContent='The moving dots show where current and data flow. Tap any connection point to measure its voltage against GND.';$('sw').textContent='Power strip: '+(on?'on':'off')}
  list();
 }
 function setWire(w,d,now=false){w.done=d;if(now)w.g=d?1:0}
@@ -337,15 +340,15 @@ $('prev').onclick=()=>{playing=false;step(Math.max(0,ix-1))};$('next').onclick=(
 $('hint').onchange=()=>{panel();const t=target();if(t)lookAt(t)};
 $('undo').onclick=()=>{const w=order.pop();if(w){setWire(w,false);say('Taken out: '+w.title);panel()}};
 $('restart').onclick=()=>{order=[];wrong=0;W.forEach(w=>setWire(w,false));say('');sel=null;panel();const t=target();if(t)lookAt(t)};
-function power(){on=!on;say(on?'6.1 V on V+. The capacitors are charged and the servos have power, so the arm can move.':'Servo power is off. The arm stops, while the Uno and the laptop stay on. This is your emergency stop.',on?'good':'');panel()}
+function power(){on=!on;say(on?'6.1 V on V+. The capacitor is charged and the servos have power, so the arm can move.':'Both supplies are off. The arm loses its power a moment later and may sink, so keep your hands clear. The Uno and the laptop stay on. Without a switch in the servo wire, this is your emergency stop.',on?'good':'');panel()}
 $('sw').onclick=power;
 const opts=Object.values(T).filter(t=>!t.mains).map(t=>`<option value="${t.id}">${t.name}</option>`).join('');$('f1').innerHTML=$('f2').innerHTML=opts;$('f2').selectedIndex=1;
 $('join').onclick=()=>connect(T[$('f1').value],T[$('f2').value]);
 
 // ---------- why a wrong wire is wrong ----------
-const ZERO=new Set(['p2-','tG','hGND','uG','uG2','c1-','c2-']),HOT=new Set(['p1+','swI','swO','tV','hV+','c1+','c2+']),LOGIC=new Set(['hVCC','hSDA','hSCL','hOE']);
+const ZERO=new Set(['p2-','tG','hGND','uG','uG2','c1-','bS-','bB-','bC-']),HOT=new Set(['p1+','tV','hV+','c1+','bS+','bB+','bC+']),LOGIC=new Set(['hVCC','hSDA','hSCL','hOE']);
 function reason(a,b){
- const has=(...k)=>k.includes(a.id)||k.includes(b.id),one=S=>S.has(a.id)?b:S.has(b.id)?a:null,two=(x,y)=>(x(a)&&y(b))||(x(b)&&y(a)),unoPin=t=>t.part==='uno'&&!t.usb,cap=t=>t.part[0]==='c';
+ const has=(...k)=>k.includes(a.id)||k.includes(b.id),one=S=>S.has(a.id)?b:S.has(b.id)?a:null,two=(x,y)=>(x(a)&&y(b))||(x(b)&&y(a)),unoPin=t=>t.part==='uno'&&!t.usb,cap=t=>t.part==='c1';
  if(a.mains||b.mains)return'Stay away from L, N and earth. They carry mains voltage and are already wired here.';
  if(two(t=>t.servo!==undefined,t=>t.ch!==undefined)){const s=a.servo??b.servo,c=a.ch??b.ch;return`Wrong channel. The code expects this servo on channel ${s}, not ${c}. On channel ${c} the wrong joint would move.`}
  if(a.servo!==undefined||b.servo!==undefined)return'A servo plug goes on the three-pin rows of the servo board. The Uno cannot give enough current, and the supplies have no signal.';
@@ -358,15 +361,13 @@ function reason(a,b){
  if(has('p1-'))return'− of supply 1 has only one job: the series link to + of supply 2.';
  if(cap(a)&&a.part===b.part)return'That joins the two legs of one capacitor. It would be shorted, and give a spark if it is charged.';
  if(a.ch!==undefined||b.ch!==undefined)return'The three-pin channels are only for servo plugs. Power and signals come in through the screws and the side pins.';
- if(two(cap,t=>HOT.has(t.id)||ZERO.has(t.id)||cap(t))){const m=two(t=>t.id==='c1-'||t.id==='c2-',t=>HOT.has(t.id)&&!cap(t)),p=two(t=>t.id==='c1+'||t.id==='c2+',t=>ZERO.has(t.id)&&!cap(t));if(m||p)return'Backwards! The stripe leg goes to GND and the long leg to V+. Reversed, the capacitor can burst.';return'The capacitors must sit right at the board: both long legs to the V+ screw, both stripe legs to the GND screw.'}
+ if(two(cap,t=>(HOT.has(t.id)||ZERO.has(t.id))&&!cap(t))){if(two(t=>t.id==='c1-',t=>HOT.has(t.id))||two(t=>t.id==='c1+',t=>ZERO.has(t.id)))return'Backwards! The stripe leg goes to the − row and the long leg to the + row. Reversed, the capacitor can burst.';return'Right side, wrong place. Put the capacitor in the rail: long leg in the + row, stripe leg in the − row.'}
+ if(a.rail&&b.rail&&HOT.has(a.id)===HOT.has(b.id))return'All holes of one row are already joined inside the rail, so this wire does nothing.';
  if(two(t=>HOT.has(t.id)||t.id==='p2+',t=>ZERO.has(t.id)))return'Short circuit! That joins plus to GND, and the full current of the supplies flows through one wire.';
  if(two(t=>t.id==='u5V'||t.id==='uVIN'||t.id==='u3V3',t=>HOT.has(t.id)))return'Never join the servo power and the Uno. The Uno cannot feed servos, and 6.1 V on its 5V pin can destroy it.';
  if(two(t=>HOT.has(t.id)||t.id==='p2+',t=>unoPin(t)||LOGIC.has(t.id)))return'Servo voltage on a logic pin can destroy the chip. Only GND is shared between the two sides.';
  if(has('p2+'))return'+ of supply 2 gives only 2.5 V: too little for a servo. It goes to − of supply 1, so that the voltages add up.';
- if(two(t=>t.id==='p1+',t=>t.id==='tV'))return'The arm would run, but without an emergency stop. Go through the switch: + to IN, then OUT to V+.';
- if(two(t=>t.id==='p1+',t=>t.id==='swO')||two(t=>t.id==='swI',t=>t.id==='tV'))return'IN and OUT are swapped. A simple switch would still work, but keep to one order so the wiring is easy to check.';
- if(has('hV+'))return'The small V+ pin is joined to the V+ screw inside the board. It is too thin for six servos: use the screw.';
- if(two(t=>t.id==='swI',t=>t.id==='swO'))return'That wire would bridge the switch, so it could never turn the servos off.';
+ if(has('hV+'))return'The small V+ pin is joined to the V+ screw inside the board. It is too thin for six servos: use the rail and the screw.';
  if(has('hOE'))return'Leave OE empty. Unconnected, the outputs are on, which is what we want.';
  if(two(t=>t.id==='uA4',t=>t.id==='hSCL')||two(t=>t.id==='uA5',t=>t.id==='hSDA'))return'SDA and SCL are swapped. Nothing breaks, but the Uno will not find the board. A4 is SDA, A5 is SCL.';
  if(two(t=>t.id==='u3V3'||t.id==='uVIN',t=>t.id==='hVCC'))return has('uVIN')?'VIN is an input of the Uno, not a 5 V output. Use the pin marked 5V.':'The chip would run on 3.3 V too, but this build uses 5V. Use the pin next to it.';
@@ -378,6 +379,7 @@ function connect(a,b){
  if(mode!=='build')return;sel=null;setRubber();if(a===b)return say('Pick two different points.');
  const w=byKey.get(keyOf(a.id,b.id));
  if(w&&w.done)return say('That wire is already there.');
+ if(['p2-|tG','p1+|tV'].includes(keyOf(a.id,b.id)))return say('That works in real life too, and it is even better: the servo current then skips the breadboard. Here we follow the build as it is, through the rail.');
  if(['l2|uUSB','l1|wUSB'].includes(keyOf(a.id,b.id)))return say('In real life either laptop port works. Here the Uno uses the back one and the webcam the front one.');
  if(w){w.g=0;setWire(w,true);order.push(w);const n=W.find(x=>!x.done);say(n?'Right! '+w.why:'Right! That was the last wire.','good');if(!n)look(...VIEW.all);else if($('hint').checked)setTimeout(()=>{if(mode==='build'&&!sel&&target()===n)lookAt(n)},reduce?0:1100)}
  else{wrong++;say(reason(a,b),'bad');setRubber(a,b.p,'#e02b20');bad=.9}
@@ -385,8 +387,8 @@ function connect(a,b){
 }
 
 // ---------- mouse and touch ----------
-const VOLT=t=>{const i=t.id;if(t.mains)return'Mains voltage! Never measure or touch here.';if(t.usb)return'USB: 5 V power and two data wires.';if(i==='p2+'||i==='p1-')return'2.5 V. The top of supply 2 and the bottom of supply 1 are the same point.';if(i==='p1+'||i==='swI')return'6.1 V = 2.5 V + 3.6 V.';
- if(t.servo!==undefined||t.ch!==undefined)return`Red row: ${on?'6.1':'0'} V. Signal row: short pulses, 50 times a second.`;if(HOT.has(i))return on?'6.1 V. The switch is on.':'About 0 V, after the capacitors have emptied. The switch is off.';if(ZERO.has(i))return'0 V. This is GND, the point we measure against.';
+const VOLT=t=>{const i=t.id;if(t.mains)return'Mains voltage! Never measure or touch here.';if(t.usb)return'USB: 5 V power and two data wires.';if((i==='p2+'||i==='p1-')&&on)return'2.5 V. The top of supply 2 and the bottom of supply 1 are the same point.';if(i==='p1+'&&on)return'6.1 V = 2.5 V + 3.6 V.';
+ if(t.servo!==undefined||t.ch!==undefined)return`Red row: ${on?'6.1':'0'} V. Signal row: short pulses, 50 times a second.`;if(HOT.has(i)||i==='p2+'||i==='p1-')return on?'6.1 V. The power strip is on.':'About 0 V, once the capacitor is empty. The power strip is off.';if(ZERO.has(i))return'0 V. This is GND, the point we measure against.';
  return{u5V:'5 V, from the USB cable.',hVCC:'5 V, from the Uno.',u3V3:'3.3 V, not used.',uVIN:'About 5 V while the Uno runs on USB. Not used.',uA4:'About 5 V when quiet, with fast pulses while data is sent.',uA5:'About 5 V when quiet, with fast pulses while data is sent.',hSDA:'About 5 V when quiet, with fast pulses while data is sent.',hSCL:'About 5 V when quiet, with fast pulses while data is sent.',hOE:'0 V: the outputs are on.',uRST:'5 V. Not used.'}[i]||'Not used in this build.'};
 function nearest(e,touch){const r=cv.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;let best=null,bd=touch?30:22;const t=target(),pref=t?[t.a,t.b]:[];
  for(const k in T){const[a,b,z]=screen(T[k].p);if(z>1)continue;const d=Math.hypot(a-x,b-y)-(pref.includes(k)?7:0);if(d<bd){bd=d;best=T[k]}}return best}
@@ -399,7 +401,7 @@ const up=e=>{if(!down)return;const d=down;down=null;ctl.enabled=true;const t=nea
  if(mode==='build'&&d.t){if(d.moved){setRubber();if(t&&t!==d.t)connect(d.t,t);else if(!t)say('Let go on another connection point to connect the wire.')}
   else if(!sel){sel=d.t;say(`${d.t.name} picked. Now tap the other end.`)}else if(sel===d.t){sel=null;say('')}else connect(sel,d.t);return}
  if(d.moved)return;
- if(mode==='live'){cast(e);if(ray.intersectObject(swg,true).length)return power();if(t)say(`${t.name}: ${VOLT(t)}`)}else if(t&&mode==='watch')say(t.name+': '+(W.find(w=>w.a===t.id||w.b===t.id)?.title??'not used in this build')+'.')};
+ if(mode==='live'){cast(e);if(ray.intersectObjects([rock,strip]).length)return power();if(t)say(`${t.name}: ${VOLT(t)}`)}else if(t&&mode==='watch')say(t.name+': '+(W.find(w=>w.a===t.id||w.b===t.id)?.title??'not used in this build')+'.')};
 cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);cv.addEventListener('pointerleave',()=>{hover=null});
 
 // ---------- every frame ----------
@@ -414,8 +416,8 @@ function frame(now){
  // power: dots, lamps, motion
  const live=mode==='live';run+=((live&&on?1:0)-run)*Math.min(1,dt*8);if(run>.01&&!reduce){clock+=dt*run;pose()}
  W.forEach((w,i)=>{const serv=['Power','Servos'].includes(w.group),flow=live&&w.g>=1&&!reduce&&w.dir!==0&&(serv?run>.05:true);for(let k=0;k<DOT;k++){let s=0,q=w.pts[0];if(flow){const n=w.data?5:Math.min(DOT,Math.max(4,Math.round(w.curve.getLength()/3.2)));if(k<n){let u=(k/n+time*(w.data?.45:.28)*(serv?1:.7))%1;if(w.dir<0)u=1-u;q=w.pts[Math.min(90,Math.round(u*90))];s=(w.rib?.2:w.r)*1.45+.04}}M.makeScale(s,s,s);M.setPosition(q);dots.setMatrixAt(i*DOT+k,M)}});dots.instanceMatrix.needsUpdate=true;
- for(const[m,k]of leds)m.emissiveIntensity=live&&(k!=='v'||on)?2.2:0;
- rock.rotation.z+=((live&&on?-.2:.2)-rock.rotation.z)*Math.min(1,dt*12);rock.material.emissiveIntensity=live&&on?.7:0;
+ for(const[m,k]of leds)m.emissiveIntensity=live&&(k==='usb'||on)?2.2:0;
+ rock.rotation.x+=((live&&on?.16:-.16)-rock.rotation.x)*Math.min(1,dt*12);rock.material.emissiveIntensity=live&&on?.7:0;
  // rings
  const t=target(),show=t&&t.g<1||t&&mode==='watch',pul=1+(reduce?0:.16*Math.sin(time*5));rings.forEach((r,i)=>{r.visible=!!show;if(show){const a=T[i?t.b:t.a];r.position.copy(a.p);r.quaternion.copy(cam.quaternion);r.scale.setScalar(Math.max(.75,cam.position.distanceTo(a.p)*.02)*pul)}});
  pickRing.visible=!!sel;if(sel){pickRing.position.copy(sel.p);pickRing.quaternion.copy(cam.quaternion);pickRing.scale.setScalar(Math.max(.7,cam.position.distanceTo(sel.p)*.018))}
