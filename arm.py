@@ -41,9 +41,12 @@ def save_poses(poses):
 
 class Arm:
     def __init__(self, port=PORT):
-        self.ser = serial.Serial(port, 9600, timeout=0.2)
+        self.ser = serial.Serial(port, 9600, timeout=0.05)
         time.sleep(2.2)                          # opening the port resets the Uno
-        self.ser.reset_input_buffer()
+        self._part = b""
+        self.can_pause = self._ask_pause()       # newer servo_control.ino: can stop mid-move
+        self.hold = None                         # function: True = keep still (e.g. a hand in view)
+        self.interrupted = 0                     # how many times hold() stopped the arm
 
     def __enter__(self):
         return self
@@ -54,28 +57,69 @@ class Arm:
     def close(self):
         self.ser.close()
 
+    def _ask_pause(self):
+        """Does the Uno know the pause characters? The newer firmware takes the "~" away and
+        answers "speed 4" (its normal speed); the older one answers "?"."""
+        for _ in range(4):                       # it may still be starting up: ask again
+            self.ser.write(b"~speed 4\n")
+            end = time.time() + 1.0
+            while time.time() < end:
+                line = self._line()
+                if line.startswith((b"speed", b"?")):
+                    time.sleep(0.1)              # drop answers to earlier questions
+                    self.ser.reset_input_buffer()
+                    self._part = b""
+                    return line.startswith(b"speed")
+        raise TimeoutError("the Uno does not answer - check the USB cable and servo_control.ino")
+
+    def _line(self):
+        """Next whole line from the Uno, or b"" if none has arrived yet (waits max 0.05 s)."""
+        if b"\n" not in self._part:
+            self._part += self.ser.read(self.ser.in_waiting or 1)
+        if b"\n" not in self._part:
+            return b""
+        line, self._part = self._part.split(b"\n", 1)
+        return line
+
     def move(self, channel, degrees, timeout=15.0):
         """Move one servo and wait until the Uno says it arrived."""
         degrees = max(0, min(180, int(round(degrees))))
         self.ser.write(f"{channel} {degrees}\n".encode())
         end = time.time() + timeout
         while time.time() < end:
-            if self.ser.readline().startswith(b"ch "):
+            if self._line().startswith(b"ch "):
                 return
         raise TimeoutError(f"no reply from the Uno for channel {channel}")
 
     def move_many(self, targets, timeout=30.0):
         """Move several servos TOGETHER: they speed up gently, arrive at the same moment
-        and slow down gently. targets = {channel: degrees}. Waits until the Uno is done."""
+        and slow down gently. targets = {channel: degrees}. Waits until the Uno is done.
+
+        If self.hold is set and returns True, the arm does not start; if it turns True during
+        the move, the arm slows to a stop and goes on when it turns False again (needs the
+        newer servo_control.ino, otherwise the move under way is finished first)."""
         targets = {int(c): max(0, min(180, int(round(d)))) for c, d in targets.items()}
         if not targets:
             return
+        if self.hold and self.hold():
+            self.interrupted += 1
+            while self.hold():
+                time.sleep(0.02)
         cmd = "m " + " ".join(f"{c} {d}" for c, d in targets.items())
         self.ser.write((cmd + "\n").encode())
-        end = time.time() + timeout
+        end, stopped = time.time() + timeout, False
         while time.time() < end:
-            line = self.ser.readline()
+            if self.hold and self.hold() != stopped:
+                stopped = not stopped
+                self.interrupted += stopped
+                if self.can_pause:
+                    self.ser.write(b"!" if stopped else b"~")
+            if stopped and self.can_pause:
+                end = time.time() + timeout      # standing still on purpose is not a timeout
+            line = self._line()
             if line.startswith(b"moved"):
+                if stopped and self.can_pause:
+                    self.ser.write(b"~")         # it just arrived: do not leave the Uno paused
                 return
             if line.startswith((b"?", b"usage")):
                 raise RuntimeError(f"the Uno did not understand {cmd!r}: "

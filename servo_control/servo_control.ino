@@ -10,6 +10,8 @@
 //   m <ch> <deg> [<ch> <deg> ...]   move several servos TOGETHER, smoothly:
 //                they speed up gently, all arrive at the same moment, slow down
 //                gently. Replies "moved". Used by arm.py / sort.py.
+//   !            pause: an "m" move slows to a stop (about 0.2 s) and holds there
+//   ~            go on with the paused move (both single characters, no Enter needed)
 // After a reset (every time a program opens the port) the servos are NOT
 // released and their last positions are read back from the PCA9685, so the
 // next move starts from where the arm really is instead of snapping.
@@ -25,6 +27,8 @@ struct Cal { uint16_t mn, mx; };
 Cal cal[16];
 int cur[16];            // current pulse, 0 = unknown
 int stepUs = 4;
+bool paused = false;    // set by '!', cleared by '~'
+const float PAUSE_MS = 200;     // slow down / speed up again over this time
 
 void writeReg(uint8_t r, uint8_t v) { Wire.beginTransmission(ADDR); Wire.write(r); Wire.write(v); Wire.endTransmission(); }
 uint8_t readReg(uint8_t r) {
@@ -68,6 +72,18 @@ void moveTo(uint8_t c, int us) {
   }
 }
 
+// Look for '!' / '~' without touching any other command that is waiting.
+bool checkPause() {
+  while (Serial.available()) {
+    int c = Serial.peek();
+    if (c == '!') paused = true;
+    else if (c == '~') paused = false;
+    else if (c != '\n' && c != '\r') break;
+    Serial.read();
+  }
+  return paused;
+}
+
 // Move n servos together along a smooth (cosine) speed curve; all finish together.
 // Time is set by the biggest move: speed 4 (default) = 2.5 ms per microsecond.
 void moveMany(uint8_t n, const uint8_t *ch, int *to) {
@@ -81,15 +97,22 @@ void moveMany(uint8_t n, const uint8_t *ch, int *to) {
   if (maxD == 0) return;
   unsigned long T = (unsigned long)maxD * 10UL / stepUs;
   if (T < MIN_MOVE_MS) T = MIN_MOVE_MS;
-  unsigned long t0 = millis(), e;
-  while ((e = millis() - t0) < T) {
-    float p = 0.5f - 0.5f * cos(PI * (float)e / (float)T);       // 0 -> 1, gentle at both ends
+  // e = time along the curve. While paused its clock (rate) runs down to 0, so the arm
+  // slows to a stop anywhere on the path and later speeds up again on the same path.
+  float e = 0, rate = checkPause() ? 0 : 1;
+  unsigned long last = millis();
+  while (e < T) {
+    float p = 0.5f - 0.5f * cos(PI * e / (float)T);              // 0 -> 1, gentle at both ends
     for (uint8_t i = 0; i < n; i++) {
       long d = (long)to[i] - from[i];
       int us = from[i] + (int)(d * p + (d >= 0 ? 0.5f : -0.5f));
       if (us != cur[ch[i]]) { rawPulse(ch[i], us); cur[ch[i]] = us; }
     }
     delay(TICK_MS);
+    unsigned long now = millis();
+    float dt = now - last; last = now;
+    rate = constrain(rate + (checkPause() ? -dt : dt) / PAUSE_MS, 0.0f, 1.0f);
+    e += dt * rate;
   }
   for (uint8_t i = 0; i < n; i++) { rawPulse(ch[i], to[i]); cur[ch[i]] = to[i]; }
 }
@@ -106,11 +129,12 @@ void setup() {
   delay(5);
   if (EEPROM.read(0) == 0xA5) EEPROM.get(1, cal);
   else for (int i = 0; i < 16; i++) { cal[i].mn = 1000; cal[i].mx = 2000; }  // safe default
-  Serial.println(F("ready. type: <ch> <deg>   e.g. 1 90   (help: show)"));
+  Serial.println(F("ready. type: <ch> <deg>   e.g. 1 90   (help: show)  ! pause ~ go"));
 }
 
 void loop() {
   if (!Serial.available()) return;
+  if (Serial.peek() == '!' || Serial.peek() == '~') { checkPause(); return; }
   String line = Serial.readStringUntil('\n'); line.trim();
   if (!line.length()) return;
   int sp = line.indexOf(' ');

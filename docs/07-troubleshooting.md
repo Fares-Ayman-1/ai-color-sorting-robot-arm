@@ -26,12 +26,17 @@ misbehave, check the power and the wires before the code.**
 | Symptom | Likely cause | Fix |
 |---|---|---|
 | `No picture from camera 0` | wrong number, or another app uses the camera (Windows Camera, WhatsApp, a browser…) | close other apps; try `0` and `1`; unplug and replug the webcam |
-| The picture is the laptop camera, or grey with a lock icon | the camera numbers swapped after replugging | use the other number (`python kin_sort.py 1`) |
+| The picture is the laptop camera, or grey with a lock icon | the camera numbers swapped after replugging | `kin_sort.py` finds the right camera by itself; for the other programs use the other number (`python kin_calibrate.py 1`) |
+| `No camera sees the white table` | webcam unplugged or used by another app, the room is dark, or the table is not white | check those; for another table colour change `TABLE_WHITE` / `table_share()` in `detect.py` |
 | The webcam disappears during a run | USB cable pulled or bent by the arm | route the cable away from the arm and tape it |
-| `objects: 2` with one block | background not learned, or a shadow / the arm in view | arm at home, empty table, press `b`; draw the work area with `r` in `detect.py` so bowls and arm are outside |
+| `objects: 2` with one block | the empty table was learned wrongly, or the arm is in view | arm at home, empty table, press `b`; draw the work area with `r` in `detect.py` so bowls and arm are outside |
 | A block's colour is wrong | lighting changed, or the colour is between two ranges | keep the light constant; hue ranges are in `detect.color_name()` |
-| A white / grey / blue block is "other" | by design: only red, green, yellow have their own bowl | — |
-| `waiting for one object` with a block clearly visible | the block is outside the work-area box, or smaller than `min_area` | move it inside; lower `min_area` with `-` in `detect.py` |
+| A blue or black block is "other" | by design: only red, green, yellow have their own bowl | — |
+| A white or grey block is not seen at all | it looks like a shadow on the white board | use coloured blocks |
+| `hand in view - waiting` but there is no hand | something skin-coloured is on the board (wood, cardboard, a beige block) | press `b`: that spot is learned as part of the table. If it comes back, take the thing away or raise `SKIN` in `detect.py` |
+| The arm does not stop for a hand | glove or sleeve, or very different light or skin tone | pull the sleeve up; lower `SKIN` (for pale skin) or `HAND_PIXELS` in `detect.py`. Use the power switch in an emergency |
+| It stays on `learning the empty table` | something keeps moving in the picture, or the light flickers | keep still for a second, steady the camera |
+| `put blocks down` with a block clearly visible | the block is outside the work-area box, or smaller than `min_area` | move it inside; lower `min_area` with `-` in `detect.py` |
 
 ## Calibration and kinematics
 
@@ -56,7 +61,11 @@ misbehave, check the power and the wires before the code.**
 | A finger hits the block and knocks it over | the block is not where the camera thinks (calibration), or the block is tall | redo camera points near there; record with `--record` to see |
 | The arm hits a bowl on the way | the bowl pose is too low, or a bowl moved | record that bowl pose again, higher and over the middle |
 | It prints `done: dropped in 'red'` but the block is not in the bowl | the program cannot feel the block — it always says done | run with `--record` and look at `sheet.jpg` |
-| It picks while I am still placing the block | — | it waits for 12 still frames; place the block and take your hand away |
+| With a hand in view the arm first finishes its move | older firmware on the Uno | upload `servo_control/servo_control.ino` again |
+| `too close together - move them apart` | the open gripper would hit a neighbour | leave about one and a half block widths between blocks |
+| `blocks touching - move them apart` | two blocks look like one patch, or one block is very big | separate them; for one big block raise `TWO_BLOCKS` in `detect.py` |
+| `missed it 3 times - move the block` | the gripper closed beside the block 3 times | move the block a little; if it happens everywhere, redo the camera points |
+| `interrupted before the grab: looking again` | a hand came in before the gripper closed | normal: it goes home and starts again |
 
 ## Getting help from the recordings
 

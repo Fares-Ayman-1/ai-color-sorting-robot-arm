@@ -51,7 +51,7 @@ Open *Tools → Serial Monitor*, set **9600 baud** and line ending **Newline**. 
 reset the Uno prints:
 
 ```
-ready. type: <ch> <deg>   e.g. 1 90   (help: show)
+ready. type: <ch> <deg>   e.g. 1 90   (help: show)  ! pause ~ go
 ```
 
 Commands you can type (Python sends exactly the same text):
@@ -60,6 +60,7 @@ Commands you can type (Python sends exactly the same text):
 |---|---|---|---|
 | `<ch> <deg>` | `1 90` | move one servo to 0–180°, smoothly | `ch 1 -> 90 deg` (after it arrives) |
 | `m <ch> <deg> ...` | `m 0 115 1 168 2 152` | move several servos **together**, eased start and stop, all arrive at once | `moved` |
+| `!` and `~` | `!` | pause an `m` move (slows to a stop in 0.2 s) / go on with it | none |
 | `pulse <ch> <us>` | `pulse 0 1500` | move to a raw pulse width in microseconds (400–2600) — used to find limits | `ch 0 pulse 1500` |
 | `limit <ch> <min> <max>` | `limit 1 400 2600` | save that servo's safe pulse range in the Uno's EEPROM | `limits saved` |
 | `show` | `show` | list every channel's limits and current pulse | `ch 0: 400..2600us now 1807` … |

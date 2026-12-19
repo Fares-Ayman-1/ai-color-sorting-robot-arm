@@ -207,10 +207,13 @@ open gripper is around the block. Test near, far, left and right.
 python kin_sort.py 0
 ```
 
-Arm at home, table empty → **b**. Put one block in the dotted area, wait for
-`yellow at (175, 26) mm - press g`, press **g**. Add `--auto` to pick without pressing g.
+Wait for `put blocks down`, put one block in the dotted area and take your hand away.
+The arm picks it by itself. When that works, put down several at once, about one and a
+half block widths apart: it sorts them one after another. For the first runs you can add `--manual`: then it shows
+`yellow at (175, 26) mm - press g` and waits for **g** before every pick.
 
-**Check:** the block ends up in the right bowl. To see exactly what the arm did, run
+**Check:** the block ends up in the right bowl. Then put a hand at the edge of the picture
+while the arm moves: it stops, shows `hand in view - waiting`, and goes on after you leave. To see exactly what the arm did, run
 with `--record` and open `recordings/<time>_<colour>/sheet.jpg`.
 
 ## Step 12 — Save your work

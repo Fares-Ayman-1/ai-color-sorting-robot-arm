@@ -192,6 +192,25 @@ def pixel_to_xy(cfg, pixel):
     return float(p[0]), float(p[1])
 
 
+# Outline of the OPEN gripper around a block, seen by the camera: measured in 28 recorded picks,
+# plus 6 pixels. (along the fingers, away from the arm's base), pixels from the block's middle.
+GRIPPER = [(121, -43), (88, 13), (-50, 8), (-112, -34), (-136, -77), (67, -81), (107, -74)]
+
+
+def gripper_zone(cfg, pixel, middle, outline=GRIPPER):
+    """Corners (pixels) of the space the open gripper needs to come down on the block at `pixel`.
+    middle = the middle of the block itself. The zone turns with the arm."""
+    import cv2
+    x, y = pixel_to_xy(cfg, pixel)
+    back_H = np.linalg.inv(np.array(cfg["camera"]["H"], np.float64))
+    r = math.hypot(x, y) or 1.0
+    further = np.array([[[x * (r + 10) / r, y * (r + 10) / r]]])
+    d = cv2.perspectiveTransform(further, back_H)[0][0] - np.array(pixel, float)
+    d /= np.hypot(*d) or 1.0                         # away from the base, as the camera sees it
+    s = np.array([-d[1], d[0]])                      # along the fingers
+    return np.array([np.array(middle, float) + a * s + b * d for a, b in outline], np.float32)
+
+
 def inside_area(cfg, pixel, margin=40):
     """Is the pixel inside (or within margin px of) the area covered by the camera points?"""
     import cv2

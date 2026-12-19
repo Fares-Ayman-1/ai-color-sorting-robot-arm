@@ -1,0 +1,458 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Colour-sorting robot arm</title>
+<meta name="claude:search" content="An interactive explainer of a camera-guided robot arm that sorts coloured blocks into bowls. Click the table to place a block and watch a simulated arm compute inverse kinematics and run the full pick cycle, with live servo numbers. Further sections explain the software pipeline, HSV colour detection, eased servo motion, the 12 build steps and lessons from real runs. Set in a navy, cream and gold studio style with a navy hero and light content sections, like an interactive robotics lab notebook.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;500;600;700&family=Hanken+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--navy:#0C1733;--cream:#F5F1EA;--gold:#D3AE6C;--goldb:#E3C58A;--dcard:#16275A;--s2:#FBF8F2;
+--bg:var(--cream);--ink:var(--navy);--mute:rgba(12,23,51,.62);--land:var(--s2);--wood:rgba(12,23,51,.45);--mag:var(--gold);--line:#E5DFD0;--panel:#fff;
+--red:#d7263d;--green:#2a9d4b;--yellow:#efb920;--blue:#2f6fd6;--grey:#8a9aa2;--ease:cubic-bezier(.16,1,.3,1)}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 "Hanken Grotesk",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,.sora{font-family:Sora,"Hanken Grotesk",sans-serif;font-weight:600;margin:0 0 .4em}
+h1{font-size:clamp(38px,6vw,74px);line-height:.95;letter-spacing:-.045em}
+h2{font-size:clamp(32px,4.4vw,56px);line-height:.99;letter-spacing:-.04em}
+h3{font-size:21px;line-height:1.1;letter-spacing:-.025em}
+p{margin:0 0 .8em;max-width:68ch}
+a{color:inherit;text-decoration-color:var(--gold);text-decoration-thickness:2px;text-underline-offset:3px}
+code,pre,.mono{font-family:"JetBrains Mono",ui-monospace,monospace}
+code{overflow-wrap:anywhere;font-size:.88em}
+.band{padding-block:clamp(40px,6vw,96px);padding-left:clamp(20px,5vw,64px);padding-right:clamp(20px,5vw,64px)}
+.wrap{max-width:1240px;margin:0 auto}
+.lead{font-size:19px;line-height:1.65;color:var(--mute)}
+.eyebrow{display:inline-flex;align-items:center;gap:9px;font:500 12px "JetBrains Mono",monospace;text-transform:uppercase;letter-spacing:.18em;border:1px solid rgba(211,174,108,.55);border-radius:999px;padding:7px 15px;margin-bottom:20px;color:var(--mute)}
+.eyebrow::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--gold)}
+.brand{display:flex;align-items:center;gap:9px;font:600 21px Sora,sans-serif;letter-spacing:-.03em;margin-bottom:clamp(28px,4vw,56px);text-decoration:none}
+.brand svg{width:20px;height:20px;flex:none}
+.brand b{font-weight:700;color:var(--gold)}
+.scroll{overflow-x:auto;display:flex;gap:22px;white-space:nowrap;padding:14px 0 0;margin:0;list-style:none}
+.scroll li{flex:none}.scroll a{font-weight:600;text-decoration:none;border-bottom:2px solid var(--gold);padding-bottom:2px}
+button,select{font:600 16px "Hanken Grotesk",sans-serif;min-height:44px;border-radius:999px;border:1px solid rgba(12,23,51,.28);background:transparent;color:var(--ink);padding:0 20px;cursor:pointer;transition:transform .35s var(--ease),background .18s,color .18s,box-shadow .35s var(--ease)}
+button:hover:not(:disabled){transform:translateY(-2px)}
+button:focus-visible,select:focus-visible,input:focus-visible,svg:focus-visible,a:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
+button.go{background:var(--gold);border-color:var(--gold);color:var(--navy);box-shadow:0 10px 26px -12px rgba(211,174,108,.7)}
+button.go:hover:not(:disabled){background:var(--goldb)}
+button:disabled{opacity:.45;cursor:default}
+/* navy bands */
+#hero,footer{--ink:var(--cream);--mute:rgba(245,241,234,.66);--panel:var(--dcard);--line:#3C507E;color:var(--ink);
+background:radial-gradient(100% 85% at 78% 38%,rgba(42,72,145,.31),transparent 54%),radial-gradient(72% 64% at 22% 92%,rgba(211,174,108,.1),transparent 62%),linear-gradient(135deg,#060D1E 0%,#091631 55%,#0A1B3C 100%)}
+.light{--ink:var(--navy);--mute:rgba(12,23,51,.62);--line:#E5DFD0;--bg:#fff;--panel:#fff;color:var(--ink)}
+.sim{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:20px;margin-top:28px}
+.views{display:grid;gap:16px}
+svg{display:block;width:100%;height:auto}
+#top{cursor:crosshair}
+.card{background:#fff;border-radius:22px;padding:18px 20px;box-shadow:0 26px 80px -58px #000}
+.vcard{background:#fff;border-radius:22px;padding:10px;box-shadow:0 26px 80px -58px #000}
+.legend{display:flex;flex-direction:column;gap:16px}
+.ctrl{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.sw{width:44px;height:44px;padding:0;border-radius:50%;border:3px solid transparent}
+.sw[aria-pressed=true]{border-color:var(--navy);box-shadow:0 0 0 3px #fff inset}
+.kv{display:grid;grid-template-columns:auto minmax(0,1fr);gap:3px 14px;font-size:15px}
+.kv b{font-weight:600;color:var(--mute)}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:6px;border-bottom:1px solid var(--line)}
+th{color:var(--mute);font-weight:600}
+td.n{font-family:"JetBrains Mono",monospace;text-align:right;font-size:14px}
+.cmd{font-family:"JetBrains Mono",monospace;font-size:13.5px;background:var(--navy);color:var(--cream);border-radius:12px;padding:10px 12px;overflow-x:auto;white-space:nowrap}
+.warn{font-weight:600;display:flex;gap:8px;align-items:baseline}
+.warn:not(:empty)::before{content:"";flex:none;width:8px;height:8px;border-radius:50%;background:var(--gold);transform:translateY(-1px)}
+.gauges{display:grid;gap:7px}
+.g{display:grid;grid-template-columns:5.5em minmax(0,1fr) 2.6em;gap:8px;align-items:center;font-size:14px}
+.g i{display:block;height:8px;border-radius:999px;background:var(--line);position:relative;overflow:hidden}
+.g i span{position:absolute;inset:0 auto 0 0;background:var(--gold);border-radius:999px}
+.g em{font-style:normal;font-family:"JetBrains Mono",monospace;text-align:right}
+.note{font-size:14px;color:var(--mute)}
+ol.steps{list-style:none;padding:0;margin:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:8px}
+ol.steps li{padding:8px 14px;border-radius:999px;font-size:14px;background:var(--panel);border:1px solid var(--line);display:flex;justify-content:space-between;gap:8px;transition:background .18s,color .18s}
+ol.steps li.on{background:var(--gold);border-color:var(--gold);color:var(--navy)}
+ol.steps li.done{opacity:.5}
+ol.steps li small{font-family:"JetBrains Mono",monospace;font-size:13px}
+/* content sections */
+#parts{background:var(--cream)}
+.pipe{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0 22px}
+.pipe button[aria-pressed=true]{background:var(--navy);border-color:var(--navy);color:var(--cream)}
+.pipe .ar{color:rgba(12,23,51,.4);font-weight:600}
+.detail{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px;align-items:start;background:#fff;border-radius:22px;padding:34px 32px;box-shadow:0 1px 2px rgba(12,23,51,.04),0 18px 40px -28px rgba(12,23,51,.22)}
+.detail .big{font:600 clamp(22px,2.4vw,30px)/1.1 Sora,sans-serif;letter-spacing:-.03em}
+#colour,#build{background:#fff}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:32px;align-items:start}
+label.sl{display:grid;grid-template-columns:7em minmax(0,1fr) 3em;gap:10px;align-items:center;margin-bottom:6px}
+input[type=range]{width:100%;height:44px;accent-color:var(--gold)}
+.swatch{height:130px;border-radius:22px;display:flex;align-items:flex-end;padding:16px;font:600 24px Sora,sans-serif;letter-spacing:-.03em}
+.hue{position:relative;height:26px;border-radius:999px;margin:12px 0 34px}
+.hue .mk{position:absolute;top:-6px;width:4px;height:38px;background:var(--navy);transform:translateX(-2px);border-radius:2px}
+.hue .seg{position:absolute;top:32px;font-size:13px;white-space:nowrap;transform:translateX(-50%);color:var(--mute)}
+#ease{background:var(--cream)}
+#ec{height:230px;background:#fff;border-radius:22px;box-shadow:0 1px 2px rgba(12,23,51,.04),0 18px 40px -28px rgba(12,23,51,.22)}
+#lessons{background:var(--cream)}
+.lessons{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:18px}
+.lessons>div{background:#fff;border-radius:22px;padding:30px 28px;box-shadow:0 1px 2px rgba(12,23,51,.04),0 18px 40px -28px rgba(12,23,51,.22)}
+.lessons .k{font:600 38px/1 Sora,sans-serif;letter-spacing:-.045em}
+ol.build{list-style:none;padding:0;margin:0;counter-reset:b;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:4px 40px}
+ol.build li{counter-increment:b;display:grid;grid-template-columns:40px minmax(0,1fr);gap:14px;padding:14px 0;border-bottom:1px solid var(--line)}
+ol.build li::before{content:counter(b);width:36px;height:36px;border-radius:50%;border:2px solid var(--gold);display:grid;place-items:center;font:600 15px Sora,sans-serif}
+ol.build p{margin:0;font-size:15px;color:var(--mute)}
+@media(max-width:860px){.sim,.detail,.two{grid-template-columns:minmax(0,1fr)}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}button:hover:not(:disabled){transform:none}}
+</style>
+</head>
+<body>
+
+<header class="band" id="hero">
+<div class="wrap">
+<a class="brand" href="#hero"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 0C11 6.5 13.5 9 20 10 13.5 11 11 13.5 10 20 9 13.5 6.5 11 0 10 6.5 9 9 6.5 10 0Z" fill="#D3AE6C"/></svg>Quantro <b>AI</b></a>
+<div class="eyebrow">Live simulator</div>
+<h1>A camera finds the block. Geometry moves the arm.</h1>
+<p class="lead">A six-servo arm, an Arduino Uno and a laptop webcam that sort red, green and yellow blocks into bowls. Click the board to put a block anywhere, then press <b>Pick and sort</b>. The simulator uses this arm's real measurements, calibration and bowl poses.</p>
+<nav><ul class="scroll">
+<li><a href="#parts">How the parts talk</a></li><li><a href="#colour">Seeing colour</a></li><li><a href="#ease">Smooth motion</a></li><li><a href="#build">Build it</a></li><li><a href="#lessons">Lessons</a></li><li><a href="https://github.com/Fares-Ayman-1/ai-color-sorting-robot-arm">Code on GitHub</a></li>
+</ul></nav>
+
+<div class="sim">
+ <div class="views">
+  <div class="vcard light"><svg id="top" viewBox="-220 -348 440 416" role="img" aria-label="Top view of the board: click to place a block" tabindex="0"></svg></div>
+  <div class="vcard light"><svg id="side" viewBox="-70 -330 440 360" role="img" aria-label="Side view of the arm"></svg></div>
+ </div>
+ <div class="legend light">
+  <div class="card ctrl" role="group" aria-label="Block colour">
+   <span>Block</span>
+   <button class="sw" id="c-red" data-c="red" style="background:var(--red)" aria-label="red"></button>
+   <button class="sw" id="c-green" data-c="green" style="background:var(--green)" aria-label="green"></button>
+   <button class="sw" id="c-yellow" data-c="yellow" style="background:var(--yellow)" aria-label="yellow"></button>
+   <button class="sw" id="c-blue" data-c="blue" style="background:var(--blue)" aria-label="blue (goes to other)"></button>
+   <button class="go" id="pick">Pick and sort</button>
+   <button id="reset">Reset</button>
+   <select id="speed" aria-label="Speed"><option value="1">Real speed</option><option value="2">2×</option><option value="4">4×</option></select>
+  </div>
+  <div class="card">
+   <div class="kv" id="where"></div>
+   <p id="msg" class="warn" style="margin:.5em 0 0"></p>
+  </div>
+  <div class="card">
+   <table><thead><tr><th>Joint</th><th>Real angle</th><th>Servo above</th><th>Servo grab</th></tr></thead><tbody id="jt"></tbody></table>
+   <p class="note" style="margin:.6em 0 .3em">What <code>arm.py</code> sends for the grab:</p>
+   <div class="cmd" id="cmd"></div>
+  </div>
+  <div class="card">
+   <div class="ctrl" style="justify-content:space-between"><b>Live servo numbers</b><span class="note" id="now">at home</span></div>
+   <div class="gauges" id="gauges"></div>
+  </div>
+ </div>
+</div>
+<h3 style="margin-top:22px">The 14 moves of one pick <span class="note" id="total"></span></h3>
+<ol class="steps" id="steps"></ol>
+<p class="note" style="margin-top:10px">The board starts with the real recorded pick: a yellow block at 174.6, 26.4 mm, which the real arm reached with servos 108, 83, 126, 55. Shaded area: where inverse kinematics finds a pose. Dotted line: the six calibrated camera points. Drawing is to scale but simplified.</p>
+</div>
+</header>
+
+<section class="band" id="parts">
+<div class="wrap">
+<div class="eyebrow">Architecture</div>
+<h2>Eight parts. One job each.</h2>
+<p>Click a part. Data flows left to right; the arm's reply (<code>moved</code>) flows back so the laptop always knows when a move has finished.</p>
+<div class="pipe" id="pipe"></div>
+<div class="detail">
+ <div><div class="big" id="pjob"></div><p class="note mono" id="pfile"></p></div>
+ <div id="pmore"></div>
+</div>
+</div>
+</section>
+
+<section class="band" id="colour">
+<div class="wrap">
+<div class="eyebrow">Vision</div>
+<h2>Colour is hue, not RGB.</h2>
+<div class="two">
+ <div>
+  <p>The camera picture is converted to HSV. Hue says which colour, saturation and value say whether there is any colour at all. A white, grey or black block has low saturation, so it goes to <b>other</b>. Move the sliders (OpenCV scale: hue 0–179, the rest 0–255).</p>
+  <label class="sl">Hue <input type="range" id="h" min="0" max="179"><span class="mono" id="ho"></span></label>
+  <label class="sl">Saturation <input type="range" id="s" min="0" max="255"><span class="mono" id="so"></span></label>
+  <label class="sl">Value <input type="range" id="v" min="0" max="255"><span class="mono" id="vo"></span></label>
+  <div class="hue" id="hue"></div>
+ </div>
+ <div>
+  <div class="swatch" id="swatch"></div>
+  <p style="margin-top:12px" id="why"></p>
+  <p class="note">In <code>detect.py</code> every pixel of the object votes like this. The object counts as coloured only if at least 40% of its pixels are coloured, and a colour wins only with more than half of the votes; otherwise it goes to <b>other</b>. Objects are found first by comparing with a picture of the empty table (difference over 40), inside the work-area box, ignoring anything under 800 px².</p>
+ </div>
+</div>
+</div>
+</section>
+
+<section class="band" id="ease">
+<div class="wrap">
+<div class="eyebrow">Motion</div>
+<h2>Start together. Stop together.</h2>
+<div class="two">
+ <div>
+  <p>The first firmware moved one servo at a time at constant speed: a chain of jerky starts and stops. The <code>m</code> command moves every joint at once, eased like a cosine, so they arrive at the same moment and the gripper follows one smooth path.</p>
+  <p class="mono" style="font-size:15px">p = 0.5 − 0.5·cos(π·t / T)<br>T = biggest change (µs) × 2.5 ms, at least 250 ms</p>
+  <p>The same test move went from <b>7.2 s</b> to <b>5.9 s</b> and looked much calmer. Every pick in the simulator above is timed with this rule.</p>
+  <button id="play">Play both</button>
+ </div>
+ <svg id="ec" role="img" aria-label="Position over time: constant speed versus cosine ease"></svg>
+</div>
+</div>
+</section>
+
+<section class="band" id="build">
+<div class="wrap">
+<div class="eyebrow">Build guide</div>
+<h2>Twelve steps, each one tested.</h2>
+<p>Each step has a check; when something breaks you know it was the last thing added. Full guide: <a href="https://github.com/Fares-Ayman-1/ai-color-sorting-robot-arm/blob/master/docs/03-build-step-by-step.md">docs/03-build-step-by-step.md</a>.</p>
+<ol class="build" id="bl"></ol>
+</div>
+</section>
+
+<section class="band" id="lessons" style="background:var(--land)">
+<div class="wrap">
+<div class="eyebrow">Field notes</div>
+<h2>What the real runs taught.</h2>
+<div class="lessons" id="ls"></div>
+</div>
+</section>
+
+<footer class="band">
+<div class="wrap">
+<div class="eyebrow">Open source</div>
+<h2>Read the code.</h2>
+<p style="color:var(--mute)">Python 3 with pyserial, OpenCV and numpy on Windows; Arduino Uno with a PCA9685 servo board. Repository: <a href="https://github.com/Fares-Ayman-1/ai-color-sorting-robot-arm">github.com/Fares-Ayman-1/ai-color-sorting-robot-arm</a>, with seven guides in <a href="https://github.com/Fares-Ayman-1/ai-color-sorting-robot-arm/tree/master/docs">docs/</a>.</p>
+</div>
+</footer>
+
+<script>
+{
+const $=i=>document.getElementById(i), R=Math.PI/180, NS='http://www.w3.org/2000/svg';
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+// ---- this arm's calibration (kinematics.json, poses.json) ----
+const L={h:100,off:0,a:135,b:130,g:105};
+const REF={0:[[117,0],[18,90]],1:[[27,0],[123,90]],2:[[36,0],[120,-90]],7:[[97,0],[16,-90]]};
+const NAME={0:'base',1:'shoulder',2:'elbow',7:'wrist',8:'gripper'};
+const US={0:2200/180,1:2200/180,2:2200/180,7:2100/180,8:1040/180};
+const HOME={0:115,1:168,2:152,7:91,8:149}, OPEN=180, CLOSED=68;
+const BOWL={red:{0:140,1:73,2:92,7:91},green:{0:89,1:72,2:91,7:91},yellow:{0:150,1:125,2:152,7:91},other:{0:71,1:109,2:139,7:91}};
+const CAM=[[247.2,31.5],[126.9,50.8],[251.4,-24],[256.1,84.1],[97.2,-22],[107.8,55.6]];
+const COL={red:'var(--red)',green:'var(--green)',yellow:'var(--yellow)',blue:'var(--blue)',other:'var(--grey)'};
+const toAng=(c,s)=>{const[[s1,a1],[s2,a2]]=REF[c];return a1+(s-s1)*(a2-a1)/(s2-s1)};
+const toServo=(c,a)=>{const[[s1,a1],[s2,a2]]=REF[c];return s1+(a-a1)*(s2-s1)/(a2-a1)};
+const gz=r=>-6.3114+0.10981*Math.min(Math.max(r,79.66),289.56);
+function chain(s){ // servo numbers -> points in the arm's vertical plane
+  const t1=toAng(1,s[1])*R,t12=t1+toAng(2,s[2])*R,t123=t12+toAng(7,s[7])*R;
+  const S={r:L.off,z:L.h},E={r:S.r+L.a*Math.cos(t1),z:S.z+L.a*Math.sin(t1)},
+  W={r:E.r+L.b*Math.cos(t12),z:E.z+L.b*Math.sin(t12)},T={r:W.r+L.g*Math.cos(t123),z:W.z+L.g*Math.sin(t123)};
+  return{S,E,W,T,base:toAng(0,s[0]),pitch:t123/R};
+}
+function ik(x,y,z){
+  const base=Math.atan2(y,x)/R, r=Math.hypot(x,y); let why='out of reach';
+  for(let p=-90;p<=-45;p+=5){
+    const rw=r-L.g*Math.cos(p*R), zw=z-L.g*Math.sin(p*R), dx=rw-L.off, dz=zw-L.h;
+    const c=(dx*dx+dz*dz-L.a**2-L.b**2)/(2*L.a*L.b);
+    if(Math.abs(c)>1)continue;
+    const t2=-Math.acos(c), t1=Math.atan2(dz,dx)-Math.atan2(L.b*Math.sin(t2),L.a+L.b*Math.cos(t2));
+    if(L.h+L.a*Math.sin(t1)<15){why='elbow too low';continue}
+    const ang={0:base,1:t1/R,2:t2/R,7:p-t1/R-t2/R}, s={}; let bad='';
+    for(const ch of [0,1,2,7]){const v=Math.round(toServo(ch,ang[ch])); if(v<0||v>180){bad=`${NAME[ch]} servo would need ${v} (range 0..180)`;break} s[ch]=v}
+    if(bad){why=bad;continue}
+    return{ok:true,p,ang,s,r,base};
+  }
+  return{ok:false,why,r,base};
+}
+const xyOf=s=>{const c=chain(s);return[c.T.r*Math.cos(c.base*R),c.T.r*Math.sin(c.base*R),c.T.z]};
+const BXY={};for(const k in BOWL)BXY[k]=xyOf(BOWL[k]);
+// convex hull of camera points
+const hull=(()=>{const p=CAM.slice().sort((a,b)=>a[0]-b[0]||a[1]-b[1]),cr=(o,a,b)=>(a[0]-o[0])*(b[1]-o[1])-(a[1]-o[1])*(b[0]-o[0]),lo=[],up=[];
+ for(const q of p){while(lo.length>1&&cr(lo[lo.length-2],lo[lo.length-1],q)<=0)lo.pop();lo.push(q)}
+ for(const q of p.reverse()){while(up.length>1&&cr(up[up.length-2],up[up.length-1],q)<=0)up.pop();up.push(q)}
+ return lo.slice(0,-1).concat(up.slice(0,-1))})();
+const inHull=(x,y)=>hull.every((a,i)=>{const b=hull[(i+1)%hull.length];return (b[0]-a[0])*(y-a[1])-(b[1]-a[1])*(x-a[0])>=0});
+// ---- state ----
+let st={bx:174.6,by:26.4,col:'yellow',h:28,s:200,v:220,part:3,speed:1};
+let cur={...HOME}, block=null, plan=null, busy=false, stepIx=-1;
+const el=(t,a,p)=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);if(p)p.appendChild(e);return e};
+const scr=(x,y)=>[-y,-x];
+// ---- top view static layer ----
+const top=$('top'), side=$('side');
+el('rect',{x:-214,y:-344,width:428,height:408,rx:16,fill:'var(--land)',stroke:'var(--line)','stroke-width':2},top);
+const reach=el('g',{fill:'var(--mag)','fill-opacity':.24},top);
+for(let x=-40;x<=330;x+=10)for(let y=-200;y<=200;y+=10){const r=Math.hypot(x,y);if(r<40)continue;if(ik(x,y,gz(r)).ok){const[a,b]=scr(x,y);el('rect',{x:a-5,y:b-5,width:10,height:10},reach)}}
+for(const rr of [100,200,300])el('circle',{cx:0,cy:0,r:rr,fill:'none',stroke:'var(--wood)','stroke-opacity':.35,'stroke-dasharray':'2 6'},top);
+for(const rr of [100,200,300])el('text',{x:4,y:-rr-4,'font-size':13,fill:'var(--mute)'},top).textContent=rr+' mm';
+el('polygon',{points:hull.map(p=>scr(...p).join(',')).join(' '),fill:'none',stroke:'var(--ink)','stroke-width':2,'stroke-dasharray':'6 5'},top);
+for(const p of CAM){const[a,b]=scr(...p);el('path',{d:`M${a-6} ${b}h12M${a} ${b-6}v12`,stroke:'var(--ink)','stroke-width':2},top)}
+for(const k in BXY){const[a,b]=scr(BXY[k][0],BXY[k][1]);el('circle',{cx:a,cy:b,r:42,fill:COL[k],'fill-opacity':.18,stroke:COL[k],'stroke-width':4},top);
+ el('text',{x:a,y:b+60,'text-anchor':'middle','font-size':17,'font-weight':800,fill:'var(--ink)'},top).textContent=k}
+const inBowl=el('g',{},top);
+el('circle',{cx:0,cy:0,r:30,fill:'var(--ink)'},top);
+const tArm=el('g',{},top), tBlock=el('rect',{width:30,height:30,rx:3,stroke:'var(--ink)','stroke-width':2},top), tAim=el('g',{stroke:'var(--mag)','stroke-width':2,fill:'none'},top);
+el('text',{x:0,y:56,'text-anchor':'middle','font-size':14,fill:'var(--mute)'},top).textContent='arm base · camera looks down from above';
+// ---- side view static ----
+el('rect',{x:-70,y:0,width:440,height:30,fill:'var(--line)'},side);
+el('line',{x1:-70,y1:0,x2:370,y2:0,stroke:'var(--wood)','stroke-width':2},side);
+el('rect',{x:-24,y:-100,width:48,height:100,rx:6,fill:'var(--ink)','fill-opacity':.85},side);
+el('text',{x:-62,y:-306,'font-size':15,fill:'var(--mute)'},side).textContent='side view, in the plane the base points to';
+const sBowl=el('path',{fill:'#FBF8F2','stroke-width':3},side), sArm=el('g',{},side), sBlock=el('rect',{width:30,height:30,rx:3,stroke:'var(--ink)','stroke-width':2},side);
+// ---- drawing ----
+function draw(){
+  const c=chain(cur), b=c.base*R, P=q=>scr(q.r*Math.cos(b),q.r*Math.sin(b));
+  // side
+  sArm.textContent='';
+  const pts=[{r:0,z:L.h},c.E,c.W,c.T], wd=[17,14,10];
+  for(let i=0;i<3;i++)el('line',{x1:pts[i].r,y1:-pts[i].z,x2:pts[i+1].r,y2:-pts[i+1].z,stroke:'var(--ink)','stroke-width':wd[i],'stroke-linecap':'round'},sArm);
+  const dr=Math.cos(c.pitch*R),dz=Math.sin(c.pitch*R),nr=-dz,nz=dr,gap=30+(cur[8]-CLOSED)/(OPEN-CLOSED)*34;
+  for(const sg of [-1,1]){const ox=nr*gap/2*sg,oz=nz*gap/2*sg;
+    el('line',{x1:c.T.r-dr*38+ox,y1:-(c.T.z-dz*38+oz),x2:c.T.r+ox,y2:-(c.T.z+oz),stroke:'var(--mag)','stroke-width':6,'stroke-linecap':'round'},sArm)}
+  el('line',{x1:c.T.r-dr*38+nr*gap/2,y1:-(c.T.z-dz*38+nz*gap/2),x2:c.T.r-dr*38-nr*gap/2,y2:-(c.T.z-dz*38-nz*gap/2),stroke:'var(--mag)','stroke-width':6,'stroke-linecap':'round'},sArm);
+  for(const q of pts.slice(0,3))el('circle',{cx:q.r,cy:-q.z,r:10,fill:'var(--bg)',stroke:'var(--mag)','stroke-width':4},sArm);
+  // bowl in side view when facing it
+  let bw='';for(const k in BOWL){const ba=toAng(0,BOWL[k][0]);if(Math.abs(ba-c.base)<4){const r=Math.hypot(BXY[k][0],BXY[k][1]);bw=`M${r-45} -55L${r-30} 0H${r+30}L${r+45} -55`;sBowl.setAttribute('stroke',COL[k])}}
+  sBowl.setAttribute('d',bw);
+  // top
+  tArm.textContent='';
+  const tp=[[0,0],P(c.E),P(c.W),P(c.T)];
+  for(let i=0;i<3;i++)el('line',{x1:tp[i][0],y1:tp[i][1],x2:tp[i+1][0],y2:tp[i+1][1],stroke:'var(--ink)','stroke-width':wd[i],'stroke-linecap':'round','stroke-opacity':.85},tArm);
+  el('circle',{cx:tp[3][0],cy:tp[3][1],r:7,fill:'var(--mag)'},tArm);
+  // block
+  if(block&&block.at!=='bowl'){
+    let x=block.x,y=block.y,z=15,r=Math.hypot(x,y);
+    if(block.at==='held'){[x,y]=[c.T.r*Math.cos(b),c.T.r*Math.sin(b)];z=c.T.z;r=c.T.r}
+    if(block.at==='fall'){x=block.x;y=block.y;z=block.z;r=Math.hypot(x,y)}
+    const[a,bb]=scr(x,y);tBlock.setAttribute('x',a-15);tBlock.setAttribute('y',bb-15);tBlock.setAttribute('fill',COL[block.col]);tBlock.style.display='';
+    sBlock.setAttribute('x',r-15);sBlock.setAttribute('y',-z-15);sBlock.setAttribute('fill',COL[block.col]);sBlock.style.display='';
+  }else{tBlock.style.display='none';sBlock.style.display='none'}
+  // gauges
+  $('gauges').innerHTML=[0,1,2,7,8].map(ch=>`<div class="g"><span>${NAME[ch]} <span class="note">ch${ch}</span></span><i><span style="width:${(cur[ch]/180*100).toFixed(1)}%"></span></i><em>${Math.round(cur[ch])}</em></div>`).join('');
+}
+// ---- target + readout ----
+const bowlOf=c=>c==='blue'?'other':c;
+function aim(){
+  const x=st.bx,y=st.by,r=Math.hypot(x,y),z=gz(r),g=ik(x,y,z),a=ik(x,y,z+60);
+  plan=g.ok&&a.ok?{g,a,z,r}:null;
+  const inside=inHull(x,y);
+  $('where').innerHTML=`<b>Block at</b><span>x ${x.toFixed(1)}, y ${y.toFixed(1)} mm</span><b>Reach</b><span>${r.toFixed(1)} mm from the base axis</span><b>Grab height</b><span>${z.toFixed(1)} mm (follows reach)</span><b>Gripper tilt</b><span>${g.ok?(g.p===-90?'−90°, straight down':g.p+'°'):'—'}</span><b>Goes to bowl</b><span>${bowlOf(st.col)}</span>`;
+  $('msg').textContent=!plan?`Can't reach: ${(g.ok?a:g).why}.`:inside?'':'Outside the calibrated camera points: the real sorter would ask you to add camera points here first.';
+  $('jt').innerHTML=[0,1,2,7].map(ch=>`<tr><td>${NAME[ch]}</td><td class="n">${g.ok?g.ang[ch].toFixed(1)+'°':'—'}</td><td class="n">${plan?a.s[ch]:'—'}</td><td class="n">${plan?g.s[ch]:'—'}</td></tr>`).join('');
+  $('cmd').textContent=plan?`m 0 ${g.s[0]} 1 ${g.s[1]} 2 ${g.s[2]} 7 ${g.s[7]} 4 180`:'(no move)';
+  const[a1,b1]=scr(x,y);tAim.innerHTML='';el('circle',{cx:a1,cy:b1,r:24,'stroke-dasharray':'4 4'},tAim);
+  $('pick').disabled=!plan||busy;
+  buildSteps();
+}
+// ---- the pick cycle, as in kin_sort.cycle() and sort.carry_joints() ----
+function buildSteps(){
+  const steps=[];
+  if(plan){const A=plan.a.s,G=plan.g.s,B=BOWL[bowlOf(st.col)];
+   steps.push(['open gripper',{8:OPEN}],['above: shoulder up',{1:HOME[1]}],['above: turn + reach',{0:A[0],2:A[2],7:A[7]}],['above: shoulder down',{1:A[1]}],
+    ['down to object',{0:G[0],1:G[1],2:G[2],7:G[7]}],['close gripper',{8:CLOSED},'grab'],['lift',{0:A[0],1:A[1],2:A[2],7:A[7]}],
+    ['carry: shoulder up',{1:HOME[1]}],['carry: turn + reach',{0:B[0],2:B[2],7:B[7]}],['carry: shoulder down',{1:B[1]}],['open over bin',{8:OPEN},'drop'],
+    ['home: shoulder up',{1:HOME[1]}],['home: turn + reach',{0:HOME[0],2:HOME[2],7:HOME[7]}],['home: shoulder down',{1:HOME[1]}]);
+   let p={...HOME,8:HOME[8]},tot=0;
+   for(const s of steps){let m=0;for(const ch in s[1])m=Math.max(m,Math.abs(s[1][ch]-p[ch])*US[ch]);s.T=Math.max(250,m*2.5);if(s[2])s.T+=300;tot+=s.T;Object.assign(p,s[1])}
+   $('total').textContent=`· about ${(tot/1000).toFixed(1)} s at real speed`;
+  }else $('total').textContent='';
+  plan&&(plan.steps=steps);
+  $('steps').innerHTML=steps.map((s,i)=>`<li class="${i===stepIx?'on':i<stepIx?'done':''}"><span>${s[0]}</span><small>${(s.T/1000).toFixed(1)} s</small></li>`).join('');
+}
+function mark(i){stepIx=i;[...$('steps').children].forEach((li,j)=>li.className=j===i?'on':j<i?'done':'')}
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+function move(target,T){
+  return new Promise(res=>{const from={...cur},t0=performance.now(),dur=T/st.speed;
+   if(reduce){Object.assign(cur,target);draw();setTimeout(res,400);return}
+   const f=now=>{const t=Math.min(1,(now-t0)/dur),p=0.5-0.5*Math.cos(Math.PI*t);for(const ch in target)cur[ch]=from[ch]+(target[ch]-from[ch])*p;draw();t<1?requestAnimationFrame(f):res()};
+   requestAnimationFrame(f)});
+}
+async function run(){
+  if(!plan||busy)return; busy=true;$('pick').disabled=true;$('reset').disabled=true;
+  block={x:st.bx,y:st.by,col:st.col,at:'table'};draw();
+  const steps=plan.steps;
+  for(let i=0;i<steps.length;i++){const s=steps[i];mark(i);$('now').textContent=s[0];
+    await move(s[1],s[2]?s.T-300:s.T);
+    if(s[2]==='grab'){block.at='held';await wait(300/st.speed)}
+    if(s[2]==='drop'){const c=chain(cur),b=c.base*R,k=bowlOf(block.col);block.at='fall';block.x=c.T.r*Math.cos(b);block.y=c.T.r*Math.sin(b);block.z=c.T.z;
+      const z0=block.z;await new Promise(res=>{const t0=performance.now(),f=n=>{const t=Math.min(1,(n-t0)/(300/st.speed));block.z=z0-(z0-25)*t*t;draw();t<1?requestAnimationFrame(f):res()};requestAnimationFrame(f)});
+      block.at='bowl';const[a,bb]=scr(BXY[k][0],BXY[k][1]);el('rect',{x:a-15+(Math.random()*20-10),y:bb-15+(Math.random()*20-10),width:30,height:30,rx:3,fill:COL[block.col],stroke:'var(--ink)','stroke-width':2},inBowl);draw()}
+  }
+  mark(steps.length);$('now').textContent=`done: dropped in '${bowlOf(st.col)}'`;
+  busy=false;$('reset').disabled=false;block=null;aim();draw();
+}
+function place(ev){
+  if(busy)return;const pt=top.createSVGPoint();pt.x=ev.clientX;pt.y=ev.clientY;
+  const q=pt.matrixTransform(top.getScreenCTM().inverse());st.bx=-q.y;st.by=-q.x;stepIx=-1;$('now').textContent='at home';aim();draw();save();
+}
+top.addEventListener('click',place);
+top.addEventListener('keydown',e=>{if(busy)return;const d={ArrowUp:[10,0],ArrowDown:[-10,0],ArrowLeft:[0,10],ArrowRight:[0,-10]}[e.key];if(d){e.preventDefault();st.bx+=d[0];st.by+=d[1];stepIx=-1;aim();draw();save()}else if(e.key==='Enter')run()});
+for(const b of document.querySelectorAll('.sw'))b.addEventListener('click',()=>{if(busy)return;st.col=b.dataset.c;sw();stepIx=-1;aim();save()});
+function sw(){for(const b of document.querySelectorAll('.sw'))b.setAttribute('aria-pressed',b.dataset.c===st.col)}
+$('pick').addEventListener('click',run);
+$('reset').addEventListener('click',()=>{if(busy)return;inBowl.textContent='';cur={...HOME};stepIx=-1;$('now').textContent='at home';aim();draw()});
+$('speed').addEventListener('change',e=>{st.speed=+e.target.value;save()});
+
+// ---- pipeline ----
+const PARTS=[
+ ['Webcam','hardware','Looks straight down at the white board','A USB webcam on a wooden stand. The bowls and the arm at home stay outside its work-area box, so only blocks are seen.'],
+ ['detect.py','detect.py','Finds the block and names its colour','Crops to the work area from vision.json, compares with a picture of the empty table, cleans the mask, keeps blobs of 800 px² or more and names each one by HSV hue.'],
+ ['kin_sort.py','kin_sort.py','Decides when to pick','Waits until exactly one object has stayed within 6 pixels for 12 frames, so a hand placing a block is never grabbed. Then runs the 14-move cycle; --record saves a picture after every move.'],
+ ['kinematics.py','kinematics.py','Turns a pixel into servo numbers','A homography maps the pixel to millimetres on the table, grab height follows reach (z = −6.3 + 0.110 × reach), and inverse kinematics tries the gripper straight down first, then tilts up to −45°.'],
+ ['sort.py','sort.py','Carries over the top, never sideways','Every carry is three moves: shoulder up, turn and reach while high, shoulder down. The gripper always arrives from above, after two runs knocked bowls off the board.'],
+ ['arm.py','arm.py','Talks to the Uno over USB','Opens COM6 at 9600 baud, waits 2.2 s while the Uno resets, sends one text line such as "m 0 108 1 83 2 126 7 55 4 180" and waits for the reply "moved".'],
+ ['Firmware','servo_control/servo_control.ino','Moves the servos smoothly on the Uno','Converts degrees to pulse widths inside each servo\'s safe limits (stored in EEPROM), eases all joints together, and after a reset reads the last pulses back from the PCA9685 so nothing snaps.'],
+ ['PCA9685 + servos','hardware','Makes the 50 Hz pulses','Six servos on channels 0 base, 1 shoulder, 2 elbow, 4 gripper roll, 7 wrist pitch, 8 gripper. Powered by a 5 V 10 A supply with two 1000 µF capacitors against voltage dips.']];
+function pipe(){
+ $('pipe').innerHTML=PARTS.map((p,i)=>(i?'<span class="ar" aria-hidden="true">→</span>':'')+`<button id="p${i}" aria-pressed="${i===st.part}">${p[0]}</button>`).join('');
+ const p=PARTS[st.part];$('pjob').textContent=p[2];$('pfile').textContent=p[1];$('pmore').innerHTML='';const q=document.createElement('p');q.textContent=p[3];$('pmore').appendChild(q);
+ PARTS.forEach((_,i)=>$('p'+i).addEventListener('click',()=>{st.part=i;pipe();save()}));
+}
+// ---- colour ----
+function hsv2rgb(H,S,V){const h=H*2,s=S/255,v=V/255,f=n=>{const k=(n+h/60)%6;return v-v*s*Math.max(0,Math.min(k,4-k,1))};return`rgb(${[5,3,1].map(n=>Math.round(f(n)*255)).join(',')})`}
+function colour(){
+ const H=st.h,S=st.s,V=st.v;$('h').value=H;$('s').value=S;$('v').value=V;$('ho').textContent=H;$('so').textContent=S;$('vo').textContent=V;
+ const coloured=S>80&&V>50;let name='other',why;
+ if(!coloured)why=`Not a coloured pixel: it needs saturation above 80 and value above 50 (this one: ${S}, ${V}). White, grey and black blocks land here.`;
+ else{name=H<9||H>=168?'red':H>=18&&H<36?'yellow':H>=36&&H<90?'green':'other';why=`Coloured pixel, hue ${H}: ${name==='other'?'outside the red, yellow and green ranges':'inside the '+name+' range'}.`}
+ const sw=$('swatch');sw.style.background=hsv2rgb(H,S,V);sw.style.color=V>150&&(S<120||(H>=15&&H<95))?'#13242e':'#fff';sw.textContent='→ '+name+' bowl';
+ $('why').textContent=why;
+ const hb=$('hue');hb.style.background=`linear-gradient(90deg,${Array.from({length:19},(_,i)=>hsv2rgb(i*10>179?179:i*10,230,235)).join(',')})`;
+ hb.innerHTML=`<div class="mk" style="left:${H/179*100}%"></div>`+[['red',2],['yellow',27],['green',63],['other',130],['red',174]].map(s=>`<span class="seg" style="left:${s[1]/179*100}%">${s[0]}</span>`).join('');
+}
+for(const k of ['h','s','v'])$(k).addEventListener('input',e=>{st[k]=+e.target.value;colour();save()});
+// ---- ease chart ----
+const ec=$('ec');let et=-1;
+function drawEase(){
+ const w=ec.clientWidth||600,h=230,l=44,r=w-16,t=16,b=h-40;ec.setAttribute('viewBox',`0 0 ${w} ${h}`);ec.textContent='';
+ const X=u=>l+(r-l)*u,Y=p=>b-(b-t)*p;
+ el('line',{x1:l,y1:b,x2:r,y2:b,stroke:'var(--ink)'},ec);el('line',{x1:l,y1:t,x2:l,y2:b,stroke:'var(--ink)'},ec);
+ el('text',{x:r,y:h-12,'text-anchor':'end','font-size':14,fill:'var(--mute)'},ec).textContent='time →';
+ el('text',{x:l-8,y:t+10,'text-anchor':'end','font-size':14,fill:'var(--mute)'},ec).textContent='end';
+ el('text',{x:l-8,y:b,'text-anchor':'end','font-size':14,fill:'var(--mute)'},ec).textContent='start';
+ const pe=u=>0.5-0.5*Math.cos(Math.PI*u);let d1='',d2='';
+ for(let i=0;i<=60;i++){const u=i/60;d1+=(i?'L':'M')+X(u)+' '+Y(u);d2+=(i?'L':'M')+X(u)+' '+Y(pe(u))}
+ el('path',{d:d1,fill:'none',stroke:'var(--wood)','stroke-width':3,'stroke-dasharray':'7 5'},ec);
+ el('path',{d:d2,fill:'none',stroke:'var(--mag)','stroke-width':4},ec);
+ el('text',{x:X(.62),y:Y(.38),'font-size':14,fill:'var(--mute)'},ec).textContent='constant speed: hard start and stop';
+ el('text',{x:X(.18),y:Y(.2)-10,'font-size':14,fill:'var(--ink)','font-weight':600},ec).textContent='cosine ease';
+ if(et>=0){el('line',{x1:X(et),y1:t,x2:X(et),y2:b,stroke:'var(--ink)','stroke-opacity':.4},ec);
+  el('circle',{cx:X(et),cy:Y(et),r:8,fill:'var(--wood)'},ec);el('circle',{cx:X(et),cy:Y(pe(et)),r:8,fill:'var(--mag)'},ec)}
+}
+const ero=new ResizeObserver(drawEase);ero.observe(ec);
+$('play').addEventListener('click',()=>{const t0=performance.now(),D=reduce?0:2200;const f=n=>{et=D?Math.min(1,(n-t0)/D):1;drawEase();if(et<1)requestAnimationFrame(f)};requestAnimationFrame(f)});
+// ---- build steps + lessons ----
+const BUILD=[['Install the software','Python, pyserial, OpenCV, numpy and the Arduino IDE; three version numbers print.'],['Make the Uno answer','Upload servo_control.ino; "show" lists 16 channels.'],['Move one servo','Wire the PCA9685, switch and capacitors; "1 90" turns smoothly with no buzz.'],['Set safe limits','Find each servo\'s range with "pulse", save it with "limit"; it survives unplugging.'],['Assemble the arm','Mount every horn at mid travel; each key pair in arm_control.py moves the right joint.'],['Lay out the table','Board, camera stand and four bowls taped down; nothing moves when pushed.'],['Save home and bowls','arm_control.py --record home red green yellow other; test each with the carry path.'],['Teach the camera','detect.py 0: draw the work area, learn the empty table, every colour is named right.'],['Measure the arm','Five lengths axis to axis; here 100, 0, 135, 130 and 105 mm.'],['Calibrate kinematics','kin_calibrate.py 0: eight joint poses, six or more camera points, gripper open and closed.'],['Sort','kin_sort.py 0: it learns the table by itself; place a block, take your hand away, check it lands in the right bowl.'],['Save your work','git commit; kinematics.json and poses.json are your calibration.']];
+$('bl').innerHTML=BUILD.map(b=>`<li><div><h3>${b[0]}</h3><p>${b[1]}</p></div></li>`).join('');
+const LES=[['2 runs','Carry over the top','Turning the base near the table pushed a bowl away; lowering the shoulder first swept two glass bowls off the board. Now: shoulder up, turn, shoulder down.'],['2 × 1000 µF','Check the power first','Servos that shook only when several moved were not broken: the 5 V line dipped. Capacitors across the supply fixed it.'],['0.6–4.5 mm','Calibrate the camera with the arm','You steer the gripper around a block and forward kinematics gives its position. Model errors mostly cancel because the same model drives the arm back.'],['4 → 25 mm','Grab height follows reach','Taught heights rose with distance (correlation 0.96). A straight-line fit cut the worst error from 14 mm to 4 mm before it hit the table.'],['7.2 → 5.9 s','Move joints together','Cosine-eased, simultaneous moves were faster and calmer than one joint after another.'],['28 picks','Watch the recording','The program always prints done, even when the block fell during the lift. Recording every move is how real problems were found.'],['0 snaps','Remember positions after a reset','Opening the serial port resets the Uno. The firmware now reads the last pulses back from the PCA9685, so the first move starts where the arm really is.']];
+$('ls').innerHTML=LES.map(l=>`<div><div class="k">${l[0]}</div><h3 style="margin-top:14px">${l[1]}</h3><p class="note" style="font-size:16px;margin:0">${l[2]}</p></div>`).join('');
+// ---- boot with saved state ----
+function save(){}
+function start(d){
+ if(d&&typeof d==='object'){for(const k in st)if(k in d&&typeof d[k]===typeof st[k])st[k]=d[k]}
+ $('speed').value=String(st.speed);sw();aim();draw();pipe();colour();
+}
+const hot=window.claude?.hot;hot?.snapshot?.(()=>({...st}));
+hot?.ready?hot.ready(start):start(hot?.data??{});
+}
+</script>
+</body>
+</html>

@@ -13,6 +13,10 @@ works, and why it is written the way it is.
 | 6 | [Why it is written this way](06-why-it-is-written-this-way.md) | the design decisions and the real problems behind them |
 | 7 | [Troubleshooting](07-troubleshooting.md) | something does not work |
 
+**Interactive explainer:** live at <https://robot-arm-explainer.vercel.app>
+(source: [`explainer.html`](explainer.html)). Click the board to place a block and watch the simulated arm compute its angles
+and run the whole pick, using this arm's real calibration.
+
 ## In one minute
 
 * A **USB webcam** looks down at a white table and finds a block and its colour

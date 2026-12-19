@@ -24,19 +24,28 @@ All guides are in [`docs/`](docs/README.md):
 ## Sort
 
 ```powershell
-python kin_sort.py 0
+python kin_sort.py
 ```
 
-In the video window: `b` with the table empty (arm at home), put one object down, `g` to
-pick it. `--auto` picks without `g`; `--record` saves webcam pictures of every pick in
-`recordings\`. `q` quits. Keep a hand on the servo power switch.
+It runs by itself: it finds the camera that sees the white table, learns the table, then sorts every block you put down, one at a time.
+
+* **Hand in view:** the arm stops and goes on 1 second after the hand is gone. If there is
+  no hand, press `b`: it learns that spot as part of the table.
+* **Many blocks:** put down several at once, about one and a half block widths apart. It sorts
+  them one after another; a white ring shows the next one.
+* **Shadows** are ignored (so white and grey objects are not seen).
+* Keys in the video window: `p` pause / go on, `b` learn the empty table again, `q` quit.
+* `--manual` waits for `g` before every pick; `--record` saves webcam pictures of every
+  pick in `recordings\`.
+
+The camera can miss a hand (a glove, a long sleeve), so keep the servo power switch in reach.
 
 ## Files
 
 | File | Job |
 |---|---|
-| `kin_sort.py` | main program: camera window, waits for one still object, runs the pick |
-| `detect.py` | opens the webcam, finds the object, names its colour |
+| `kin_sort.py` | main program: camera window, waits for one still object, runs the pick, stops for hands |
+| `detect.py` | opens the webcam, finds the object (not its shadow) and hands, names the colour |
 | `kinematics.py` | pixel -> mm on the table, grab height, inverse kinematics -> servo angles |
 | `sort.py` | safe carry path: shoulder up, turn, shoulder down onto the bowl |
 | `arm.py` | talks to the Uno over COM6 (`m` = move several servos together) |

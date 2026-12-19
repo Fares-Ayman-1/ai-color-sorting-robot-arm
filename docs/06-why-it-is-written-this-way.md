@@ -163,8 +163,43 @@ fingers come down beside the block instead of pushing it.
 
 ## Waiting for a still object
 
-`kin_sort.py` only picks an object that has stayed within 6 pixels for 12 frames. A
-hand placing the block, or a block still rolling, is not grabbed.
+`kin_sort.py` only picks an object that has stayed within 6 pixels for 12 frames, with
+nothing else moving for 0.8 s and no hand in view for 1 s. A hand placing the block, or a
+block still rolling, is not grabbed.
+
+## Many blocks, one after another
+
+The table is looked at again before **every** pick instead of making one list at the start:
+a pick can nudge a neighbour, and you can add or move blocks at any time.
+
+The open gripper is much wider than a block (about 250 pixels against 80), so it could push
+a neighbour away. Its outline was measured in the 28 recorded picks, and a block is only
+picked when no other block is inside that outline. The block with the most room goes first,
+which also makes room for the others. Tested on 600 made-up tables of 2 to 8 recorded
+blocks: with one and a half block widths between them all were sorted, closer ones only partly.
+
+## Ignoring shadows, stopping for hands
+
+The first sorter called everything "new" that differed from the empty table by more than
+40. A person's shadow differs by more than that, so it became an object. The rules now use
+what the pictures of 28 recorded picks (3,490 pictures checked) showed:
+
+* a shadow changes the board's brightness but hardly its colour (below 0.1 on the scale in
+  `compare()`), blocks and hands change its colour (above 0.3). The price: a white or grey
+  object looks like a shadow and is not seen;
+* a block must also have a colour of its own (`PAINT`). Once the learned table was wrong
+  around a brick, so the white board there looked new, became one huge "object", and was
+  never learned again. White board is now never an object, whatever was learned;
+* skin has a medium colour strength; the orange arm is much stronger, a tan bowl weaker. The
+  arm alone nearly always showed fewer than 1,800 skin-coloured pixels, a hand reaching in
+  usually 5,000 to 30,000. (The first limit was too low: a tan bowl that had been lifted
+  while the table was learned counted as a hand, and the arm waited for ever.)
+
+A hand stops the arm in the **middle** of a move, so the pause is in the Uno: only the Uno
+knows where on the path the servos are. The laptop just sends `!` and `~`.
+
+This is a convenience, not a safety system. A camera can miss a gloved hand or a sleeve, and
+it needs some tenths of a second. The switch that cuts the servo power is the emergency stop.
 
 ## Recording runs
 

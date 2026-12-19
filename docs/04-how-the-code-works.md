@@ -36,7 +36,7 @@ flowchart LR
 
 ## One pick, start to finish
 
-What happens after you press `g` in `kin_sort.py`:
+What `kin_sort.py` does for every block you put down:
 
 ```mermaid
 sequenceDiagram
@@ -102,6 +102,13 @@ The PCA9685 is controlled over I2C by writing to its registers:
   every joint arrives at the same moment — so the gripper moves along one smooth path
   instead of one joint after another.
 
+### Pausing in the middle of a move
+
+`moveMany()` does not use the clock directly. It counts its own time `t` along the curve,
+and after every step `checkPause()` looks for two single characters: `!` makes that time
+run slower and slower until it stands still (0.2 s), `~` speeds it up again. So the arm
+slows to a stop anywhere on its path and later continues on the same path, without a jerk.
+
 ### Remembering where the arm is after a reset
 
 Opening the serial port **resets the Uno** (every time a Python program starts). The
@@ -129,9 +136,11 @@ the arm has arrived. Unknown input gets `? e.g. 1 90`.
 | `PORT = "COM6"` | the Uno's serial port — change it here if yours differs |
 | `CHANNELS = [0, 1, 2, 4, 7, 8]`, `GRIPPER = 8` | the servos this arm has |
 | `load_poses()` / `save_poses()` | read / write `poses.json` (next to the script) |
-| `Arm()` | opens the port, **waits 2.2 s** (the Uno resets and boots), clears old input |
+| `Arm()` | opens the port, **waits 2.2 s** (the Uno resets and boots), asks if the firmware knows `!` and `~` (`can_pause`) |
 | `Arm.move(ch, deg)` | sends `"<ch> <deg>"`, waits for the `ch …` reply |
 | `Arm.move_many({ch: deg})` | sends `"m ch deg ch deg …"`, waits for `moved`; raises a clear error if the Uno answers `?` (old firmware) |
+| `Arm.hold` | a function you can set. `move_many` asks it before and during every move; while it says `True` the arm stands still. With older firmware the move under way is finished first |
+| `Arm.interrupted` | how many times `hold` stopped the arm |
 | `Arm.go(name)` | moves to a saved pose with one `move_many` |
 
 `Arm` is a context manager (`with Arm() as arm:`) so the port is always closed, even
@@ -159,12 +168,30 @@ pick spot, `python sort.py red green`), which uses the `pick_above` / `pick` pos
    room are ignored.
 2. **Blur** a little (5×5 Gaussian) to remove camera noise.
 3. **Make a mask** of "object" pixels:
-   * with a learned `background` (an image of the empty table): pixels whose colour
-     differs from the background by more than 40 in any channel — finds **any** object;
+   * with a learned `background` (an image of the empty table): `compare()` divides the
+     picture by the background. A shadow makes red, green and blue darker by the **same**
+     share, so only `light` drops. A block or a hand changes their balance: `change` is
+     above 0.25. Nearly black pixels (`light` below 0.30) count too;
    * without one: any strongly coloured pixel (HSV saturation > 90, value > 60).
 4. **Clean** the mask (morphological open, then close) and find the outer **contours**.
 5. Skip contours smaller than `min_area` (800 px²). For each object: centre (image
-   moments), bounding box, area, and its colour from `color_name()`.
+   moments), bounding box, area, outline, and its colour from `color_name()`.
+   `is_several()` marks a patch that is too big, has dents, or has two clear colours:
+   blocks touching.
+
+**The centre is special.** `kin_calibrate.py` measured the camera points on the block
+*together with* the small shadow beside it. The block alone is about 19 pixels (5–13 mm)
+away from that, so `grab_center()` still returns the old point, and uses the usual shift
+(`SHADOW_SHIFT`) only when the block's own shadow is missing or runs into yours or into
+another block.
+
+`open_table_camera()` tries the cameras until one shows a mostly white work area, because
+Windows can swap camera numbers. Without one, `kin_sort.py` stops before the arm moves.
+
+`find_hand(frame, background)` looks for one big skin-coloured patch in the whole picture.
+The arm is strong orange and black, so it does not count and this works while the arm
+moves. `learn_empty(frame, …)` makes the empty-table picture, even with a block on the
+table: it paints the block and its shadow over with the table around them.
 
 `color_name(hsv_pixels)` works in **HSV** (hue, saturation, value). OpenCV's hue goes
 0–179. A pixel counts as coloured if saturation > 80 and value > 50; if fewer than 40 %
@@ -199,6 +226,7 @@ The functions:
 | `fit_camera()` | ≥ 4 (pixel, x y z) pairs → homography `H` (pixel → table mm) |
 | `fit_grasp_height()` / `grasp_z_at()` | grab height as a straight line over reach |
 | `pixel_to_xy()`, `inside_area()` | camera pixel → mm; is it inside the calibrated area? |
+| `gripper_zone()` | the space the open gripper needs around a block (`GRIPPER`, measured in the recordings) |
 | `targets_for_pixel()` | pixel → (above pose, grasp pose) or a reason why not |
 
 `python kinematics.py` runs a self-test with a made-up arm (no hardware).
@@ -225,22 +253,38 @@ as `sort.py`.
 
 ## `kin_sort.py` — the sorter (main program)
 
-**Main loop**, about 25 times a second:
+**`Eyes`** reads the camera on its own thread, so hands are seen while the arm moves too.
+For every frame it runs `find_hand()` (two frames in a row = a hand; gone for 1 second =
+gone) and notes when something last moved in the picture.
 
-1. Read a frame, `detect()` objects inside the work area.
-2. Exactly **one** object? Check it is inside the calibrated area and has stayed within
-   6 pixels for **12 frames** (so a hand still placing it is not grabbed).
-3. Ask `kinematics.targets_for_pixel()` for the above and grasp poses. If it can't
-   reach, the reason is written on the screen.
-4. On `g` (or immediately with `--auto`) run `cycle()` — the pick shown in the sequence
-   diagram above.
-5. Throw away 15 stale frames (the camera buffered them while the arm moved).
+**`Window`** draws the picture and reads the keys. Its `hold()` is given to `Arm.hold`:
+it says `True` while a hand is in view or `p` was pressed.
+
+**Main loop**, for every camera frame:
+
+1. No empty table yet? When nothing has moved for 0.8 s, `learn_empty()`. Later, whenever
+   nothing moves, the learned picture slowly follows the light everywhere except around
+   blocks, because bowls get filled, emptied and moved. A change of the camera's own
+   brightness or white balance is applied to the whole picture.
+2. Blocks on the table and no hand? Wait until **all** of them have stayed within 6 pixels
+   for **12 frames**, with nothing else moving.
+3. `choose()` picks the next one. It skips blocks outside the calibrated area, blocks that
+   touch each other, blocks with a neighbour inside `gripper_zone()`, and blocks
+   `targets_for_pixel()` can't reach. Of the rest it takes the one with the most room. If
+   none is left, the reason is written on the screen.
+4. Run `cycle()` — the pick shown in the sequence diagram above (with `--manual`, only
+   after `g`).
+5. Look at the table again and go on with the next block. A block that is still there
+   after a pick goes to the back of the queue; after 3 picks it is left alone until
+   somebody moves it.
 
 **`cycle()`** returns the bowl name. Colours `red`, `green`, `yellow` go to their bowl;
-anything else goes to `other`.
+anything else goes to `other`. If a hand came in **before** the gripper closed, the block
+may have moved: the arm goes home, `cycle()` returns `None` and the loop looks again. If it
+came in later, the arm waits with the block and then finishes.
 
-**`--record`** wraps the arm in a `Recorder`: a background thread saves every second
-camera frame while the arm moves, every `move_many` is logged with its step name and
+**`--record`** wraps the arm in a `Recorder`: `Eyes` hands it every frame, it saves every
+second one while the arm moves, every `move_many` is logged with its step name and
 time, and at the end it writes `recordings/<time>_<colour>/`:
 `sheet.jpg` (one picture after each move), `moves.txt` (what was sent) and `frames/`.
 The program cannot feel whether it holds the block — it always prints `done` — so the

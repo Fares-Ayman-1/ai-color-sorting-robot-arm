@@ -13,6 +13,8 @@ Keys (click the video window first)
   q    quit
 
 Colors reported: red, green, yellow, other.
+Once the background is learned, shadows are ignored: a shadow only makes the white table
+darker, an object also changes its color. (So a white or grey object is not seen.)
 Position is the object's center in pixels from the top-left of the picture.
 """
 import json
@@ -23,6 +25,19 @@ import cv2
 import numpy as np
 
 SETTINGS = Path(__file__).with_name("vision.json")
+COLOR_CHANGE = 0.25        # how much the color must change to count as an object (a shadow: < 0.1)
+BLACK = 0.30               # darker than this share of the empty table = a black object, not a shadow
+SHADOW_SHIFT = (-19, 9)    # pixels from a block's own center to the center of block + its shadow
+MAX_BLOCK = 14000          # bigger than this (640x480 pixels) is not a block (blocks: 4000..8000)
+SKIN = 80                  # color strength (HSV saturation) of skin is above this; a tan bowl's is below
+HAND_PIXELS = 1800         # skin-colored pixels in the 320x240 picture that count as a hand
+HUGE_PIXELS = 26000        # ... or anything new this big (a hand or sleeve right under the camera)
+PAINT = 41                 # less color than this (HSV saturation, board = white) is bare table:
+                           # the empty board stays below 36, recorded blocks are above 46
+ONE_BLOCK = 8600           # a patch bigger than this with dents in its outline, or bigger than
+TWO_BLOCKS = 10000         # this, or with two colors, is blocks touching
+TABLE_WHITE = 0.35         # share of the work area that must be white (the real table: above 0.9)
+COLOR_CAST = 1.2           # ... or the whole picture changing color (a hand covering most of it)
 DRAW = {"red": (0, 0, 255), "green": (0, 200, 0), "yellow": (0, 220, 255), "other": (255, 120, 0)}
 
 
@@ -53,38 +68,172 @@ def color_name(hsv_pixels):
     return name if shares[name] > 0.5 else "other"
 
 
+def compare(picture, empty):
+    """Compare a picture with the same view of the empty table (both blurred, BGR).
+
+    Returns (light, change, gain):
+      light   brightness of each pixel as a share of the empty table (shadow 0.4..0.9)
+      change  how much its color changed, 0 = not at all (shadow < 0.1, block or hand > 0.3)
+      gain    the camera's own brightness / white-balance drift, already taken out of both
+    """
+    ratio = (picture.astype(np.float32) + 1) / (empty.astype(np.float32) + 1)
+    gain = np.median(ratio[::4, ::4].reshape(-1, 3), axis=0)
+    ratio /= gain
+    light = ratio.mean(axis=2)
+    change = (ratio.max(axis=2) - ratio.min(axis=2)) / light
+    return light, change, gain
+
+
+def on_white(picture):
+    """The picture as if the board were pure white: takes the camera's tint out."""
+    board = np.median(picture[::4, ::4].reshape(-1, 3), axis=0) + 1
+    table = (np.arange(256)[:, None] + 1) / board * 200
+    return cv2.LUT(picture, np.clip(table, 0, 255).astype(np.uint8)[:, None, :])
+
+
+def blobs(mask):
+    """Clean up a mask and return the outlines in it."""
+    kernel = np.ones((5, 5), np.uint8)
+    mask = cv2.morphologyEx(mask.astype(np.uint8) * 255, cv2.MORPH_OPEN, kernel)
+    mask = cv2.morphologyEx(mask, cv2.MORPH_CLOSE, kernel, iterations=2)
+    return cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)[0]
+
+
+def middle(contour):
+    m = cv2.moments(contour)
+    return m["m10"] / m["m00"], m["m01"] / m["m00"]
+
+
+def grab_center(contour, with_shadow):
+    """The point the arm is calibrated on: the center of the block TOGETHER WITH the small
+    shadow right next to it (kin_calibrate.py saved its camera points that way).
+
+    Measured when possible. If the result is not close to the usual shift, the shadow is
+    missing or runs into something else (your shadow, another block): then use the usual shift."""
+    x, y = middle(contour)
+    usual = x + SHADOW_SHIFT[0], y + SHADOW_SHIFT[1]
+    for c in with_shadow:
+        if cv2.pointPolygonTest(c, (x, y), False) >= 0:
+            u, v = middle(c)
+            if max(abs(u - usual[0]), abs(v - usual[1])) <= 10:
+                return u, v
+    return usual
+
+
+def is_several(hsv_pixels, contour):
+    """Is this patch more than one block, touching each other? Too big, dents, or two colors."""
+    area = cv2.contourArea(contour)
+    dents = area < 0.94 * cv2.contourArea(cv2.convexHull(contour))     # one big brick has none
+    if area > TWO_BLOCKS or (area > ONE_BLOCK and dents):
+        return True
+    h = hsv_pixels[(hsv_pixels[:, 1] > 80) & (hsv_pixels[:, 2] > 50), 0]
+    if len(h) < 0.4 * len(hsv_pixels):
+        return False
+    shares = sorted([np.mean((h < 16) | (h >= 168)), np.mean((h >= 18) & (h < 36)),
+                     np.mean((h >= 36) & (h < 90)), np.mean((h >= 90) & (h < 168))])
+    return bool(shares[-2] > 0.25)
+
+
 def detect(frame, roi=None, background=None, min_area=800):
-    """Return a list of {color, center(x,y), box(x,y,w,h), area}, largest first."""
+    """Return a list of {color, center(x,y), box(x,y,w,h), area, edge, ...}, largest first.
+    center  = the point to grab (see grab_center), middle = the middle of the block itself
+    edge    = it touches the border of the work area (a bowl's contents, or a hand coming in)
+    several = it looks like blocks touching each other
+    outline = its corner points, to see how much room there is around it"""
     x0, y0, w0, h0 = roi if roi else (0, 0, frame.shape[1], frame.shape[0])
     crop = cv2.GaussianBlur(frame[y0:y0 + h0, x0:x0 + w0], (5, 5), 0)
     hsv = cv2.cvtColor(crop, cv2.COLOR_BGR2HSV)
+    true = cv2.cvtColor(on_white(crop), cv2.COLOR_BGR2HSV)
+    with_shadow = None
     if background is None:
-        mask = cv2.inRange(hsv, (0, 90, 60), (179, 255, 255))        # anything colorful
+        mask = cv2.inRange(hsv, (0, 90, 60), (179, 255, 255)) > 0    # anything colorful
     else:
         back = cv2.GaussianBlur(background[y0:y0 + h0, x0:x0 + w0], (5, 5), 0)
-        diff = cv2.absdiff(crop, back).max(axis=2)
-        mask = np.where(diff > 40, 255, 0).astype(np.uint8)           # anything new
-    kernel = np.ones((5, 5), np.uint8)
-    mask = cv2.morphologyEx(mask, cv2.MORPH_OPEN, kernel)
-    mask = cv2.morphologyEx(mask, cv2.MORPH_CLOSE, kernel, iterations=2)
+        light, change, gain = compare(crop, back)
+        # anything new but shadows. It must have a color of its own: if the learned table is
+        # wrong somewhere, the white board there looks new too, and is not a block
+        mask = ((change > COLOR_CHANGE) & (true[..., 1] > PAINT)) | (light < BLACK)
+        with_shadow = blobs(np.abs(crop / gain - back).max(axis=2) > 40)
 
     objects = []
-    contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
-    for c in contours:
+    found = [c for c in blobs(mask) if cv2.contourArea(c) >= min_area]
+    for c in found:
         area = cv2.contourArea(c)
-        if area < min_area:
-            continue
         inside = np.zeros(mask.shape, np.uint8)
         cv2.drawContours(inside, [c], -1, 255, -1)
-        m = cv2.moments(c)
+        mx, my = cx, cy = middle(c)
+        if with_shadow is not None:
+            cx, cy = grab_center(c, with_shadow)
         x, y, w, h = cv2.boundingRect(c)
         objects.append({
             "color": color_name(hsv[inside > 0]),
-            "center": (x0 + int(m["m10"] / m["m00"]), y0 + int(m["m01"] / m["m00"])),
+            "center": (x0 + int(cx), y0 + int(cy)),
             "box": (x0 + x, y0 + y, w, h),
             "area": int(area),
+            "middle": (x0 + int(mx), y0 + int(my)),
+            "several": is_several(true[inside > 0], c),
+            "outline": cv2.convexHull(c)[:, 0, :] + np.array([x0, y0]),
+            "edge": x <= 2 or y <= 2 or x + w >= w0 - 2 or y + h >= h0 - 2,
         })
     return sorted(objects, key=lambda o: -o["area"])
+
+
+def learn_empty(frame, roi, inside, min_area=800):
+    """Make a picture of the EMPTY table from a frame that may already have blocks on it:
+    the blocks are painted over with the table around them. (What touches the border of the
+    work area and is not inside((x, y)) is a bowl, and stays.)
+    Returns (picture, None) or (None, reason) when something too big is in the way."""
+    plain = np.empty_like(frame)
+    plain[:] = np.median(frame.reshape(-1, 3), axis=0)     # the table's color everywhere
+    x, y, w, h = roi if roi else (0, 0, frame.shape[1], frame.shape[0])
+    area = plain.copy()                                    # only the work area: bowls can be tan
+    area[y:y + h, x:x + w] = frame[y:y + h, x:x + w]
+    if find_hand(area, plain, 0.2, 45):                    # stricter: no bowls in here
+        return None, "hand in view"
+    empty = frame.copy()
+    for o in detect(frame, roi, None, min_area):
+        if o["area"] > MAX_BLOCK and o["edge"]:
+            return None, "something big in view"
+        if o["edge"] and not inside(o["center"]):
+            continue                                   # a bowl: part of the empty table
+        x, y, w, h = o["box"]
+        # the block itself, plus the darker pixels that touch it (its shadow)
+        x1, y1, x2, y2 = max(0, x - 70), max(0, y - 70), x + w + 70, y + h + 70
+        grey = cv2.GaussianBlur(cv2.cvtColor(frame[y1:y2, x1:x2], cv2.COLOR_BGR2GRAY), (5, 5), 0)
+        dark = (grey < 0.88 * np.median(grey)).astype(np.uint8)
+        block = np.zeros_like(dark)
+        block[max(0, y - y1 - 6):y - y1 + h + 6, max(0, x - x1 - 6):x - x1 + w + 6] = 1
+        _, parts = cv2.connectedComponents(dark | block)
+        hole = np.zeros(frame.shape[:2], np.uint8)
+        hole[y1:y2, x1:x2] = parts == parts[y - y1 + h // 2, x - x1 + w // 2]
+        hole = cv2.dilate(hole, np.ones((11, 11), np.uint8))
+        empty = cv2.inpaint(empty, hole, 5, cv2.INPAINT_TELEA)
+    return empty, None
+
+
+def find_hand(frame, background, change_limit=0.28, skin=SKIN):
+    """Box (x, y, w, h) of a hand or bare arm anywhere in the picture, or None.
+
+    Looks for a big skin-colored patch that is not on the empty table. The robot itself is
+    strong orange and black, so it does not count and this also works while it moves."""
+    small = cv2.GaussianBlur(cv2.resize(frame, (320, 240)), (5, 5), 0)
+    empty = cv2.GaussianBlur(cv2.resize(background, (320, 240)), (5, 5), 0)
+    light, change, gain = compare(small, empty)
+    if gain.max() > COLOR_CAST * gain.min():
+        return 0, 0, frame.shape[1], frame.shape[0]
+    new = (change > change_limit) | (light < BLACK)
+    hsv = cv2.cvtColor(np.clip(small / gain, 0, 255).astype(np.uint8), cv2.COLOR_BGR2HSV)
+    h, s, v = hsv[..., 0], hsv[..., 1], hsv[..., 2]
+    skin = new & ((h < 22) | (h > 172)) & (s > skin) & (s < 150) & (v > 50)
+    for mask, limit in ((skin, HAND_PIXELS), (new, HUGE_PIXELS)):
+        mask = cv2.morphologyEx(mask.astype(np.uint8), cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
+        n, _, stats, _ = cv2.connectedComponentsWithStats(mask)
+        if n > 1:
+            x, y, w, h_, area = stats[1 + np.argmax(stats[1:, cv2.CC_STAT_AREA])]
+            if area > limit:
+                kx, ky = frame.shape[1] / 320, frame.shape[0] / 240
+                return int(x * kx), int(y * ky), int(w * kx), int(h_ * ky)
+    return None
 
 
 def draw(frame, objects, roi, learned, min_area):
@@ -116,6 +265,36 @@ def open_camera(index):
                     return cap
         cap.release()
     return None
+
+
+def table_share(frame, roi=None):
+    """How much of the work area is bright and colorless, 0..1: is this the white table?"""
+    frame = cv2.resize(frame, (640, 480))
+    x, y, w, h = roi if roi else (0, 0, 640, 480)
+    hsv = cv2.cvtColor(frame[y:y + h, x:x + w], cv2.COLOR_BGR2HSV)
+    return float(np.mean((hsv[..., 2] > 150) & (hsv[..., 1] < 70)))
+
+
+def open_table_camera(first, roi=None, others=range(4)):
+    """Open the camera that looks at the white table. Windows can swap the camera numbers
+    after replugging, so if camera `first` shows something else the others are tried.
+    Returns (camera, number) or (None, None)."""
+    for index in [first] + [i for i in others if i != first]:
+        cap = open_camera(index)
+        if cap is None:
+            print(f"camera {index}: no picture")
+            continue
+        frame = None
+        for _ in range(25):                      # let it set its brightness
+            ok, f = cap.read()
+            frame = f if ok else frame
+        share = table_share(frame, roi) if frame is not None else 0
+        if share >= TABLE_WHITE:
+            print(f"camera {index}: this is the table")
+            return cap, index
+        print(f"camera {index}: not the table (only {share:.0%} white)")
+        cap.release()
+    return None, None
 
 
 def main(argv):
