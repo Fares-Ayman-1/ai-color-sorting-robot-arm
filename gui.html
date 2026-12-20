@@ -120,7 +120,7 @@ fieldset:disabled{opacity:.5}
       <div class="video" id="video">
         <img id="film" alt="Live picture of the table, with the blocks the camera has found" hidden>
         <div class="cover" id="cover">
-          <p class="big" id="coverTitle">The arm is not connected.</p>
+          <p class="big" id="coverTitle">Press Connect to start.</p>
           <p id="coverText"></p>
           <button class="btn gold" id="connect">Connect</button>
         </div>
@@ -129,6 +129,7 @@ fieldset:disabled{opacity:.5}
 
     <section class="card hands">
       <h2>Move the arm by hand</h2>
+      <div class="line" id="locked"><span class="hint" id="why"></span><button class="btn small" id="unlock">Finish sorting</button></div>
       <fieldset class="servos" id="servos" disabled></fieldset>
       <div class="row go"><span>Go to</span><div class="row" id="places"></div></div>
       <p class="hint" style="margin-top:12px">When you move it by hand, the arm does not watch for hands. Keep clear.</p>
@@ -183,11 +184,12 @@ function toast(text) {
 }
 async function send(name, data = {}) {
   try {
-    const r = await fetch('/do', {method: 'POST', headers: {'X-Panel': '1', 'Content-Type': 'application/json'}, body: JSON.stringify({name, ...data})});
+    const r = await fetch('/do', {method: 'POST', headers: {'X-Panel': '1', 'Content-Type': 'application/json'}, body: JSON.stringify({...data, name}),
+      signal: AbortSignal.timeout(4000)});
     const {problem} = await r.json();
     if (problem) toast(problem);
     return !problem;
-  } catch { toast('The control program does not answer. Is gui.py still running?'); return false; }
+  } catch { toast('No answer from gui.py. If the arm must stop: switch off the power strip.'); return false; }
 }
 
 // ---------------------------------------------------------------- build the repeated parts
@@ -197,7 +199,7 @@ for (const [k, name] of Object.entries(COLORS)) {
 }
 for (const [k, name] of [['home', 'Home'], ...Object.entries(COLORS).map(([k, n]) => [k, n + ' bowl'])]) {
   const b = Object.assign(document.createElement('button'), {className: 'btn small', textContent: name});
-  b.onclick = () => send('place', {name: k}); $('places').append(b);
+  b.onclick = () => send('place', {to: k}); $('places').append(b);
 }
 for (const [ch, name] of SERVOS) {
   $('servos').insertAdjacentHTML('beforeend', `<div class="servo"><label for="s${ch}">${name}</label><button class="btn" aria-label="${name} 5 degrees less">−</button>
@@ -213,7 +215,12 @@ var asked = {};   // what was just asked for, until the arm has got there
 
 // ---------------------------------------------------------------- buttons
 for (const id of ['connect', 'disconnect', 'start', 'finish', 'pick', 'stop', 'relearn', 'zero', 'clear']) $(id).onclick = () => send(id);
+let retired = false;      // a newer tab has taken over
+$('connect').onclick = () => retired ? location.reload() : send('connect');
+let sortingSince = 0;     // a double click on Start must not press Finish, which appears in its place
+$('finish').onclick = () => { if (Date.now() - sortingSince > 700) send('finish'); };
 $('goOn').onclick = () => send('go_on');
+$('unlock').onclick = () => send('finish');
 $('ask').onchange = e => send('ask', {on: e.target.checked});
 $('hand').onchange = e => send('hand', {on: e.target.checked});
 const working = s => s && (s.state === 'sorting' || s.state === 'moving') && !s.paused;
@@ -232,10 +239,12 @@ $('film').onclick = e => {
 
 // ---------------------------------------------------------------- what to say
 function words(s) {
-  if (s.state === 'off') return ['Not connected', 'Press Connect to start the camera and the arm.'];
+  if (s.state === 'off') return ['Not connected', 'Press Connect to start the camera. The arm then goes home.'];
   if (s.state === 'connecting') return ['Connecting…', cap(s.note)];
-  if (s.paused) return ['Stopped', 'The arm stands still. Press Go on when everything is clear.', true];
+  if (s.paused) return ['Stopped', s.state === 'sorting' && !s.step ? 'Press Go on to keep sorting, or Finish sorting to move the arm by hand.'
+    : 'The arm stands still. Press Go on when everything is clear.', true];
   const step = STEPS[s.step] || cap(s.step.replace(/^carry to (\w+)/, 'Carrying it to the $1 bowl').replace(/^going to (red|green|yellow|other)$/, 'Going to the $1 bowl'));
+  if (/^going home in/.test(s.step)) return [cap(s.step), 'Take your hands away from the arm. STOP keeps it where it is.'];
   if (s.state === 'moving') return ['Moving', step];
   if (s.state === 'ready') return ['Ready', 'Start sorting: the arm goes home first, so keep clear.'];
   if (s.hand) return ['Hand in view', 'The arm waits and goes on 1 second after the hand is gone.', true];
@@ -255,6 +264,7 @@ function words(s) {
 
 function render(s) {
   const was = state; state = s;
+  if (s.state === 'sorting' && was?.state !== 'sorting') sortingSince = Date.now();
   const off = s.state === 'off', connecting = s.state === 'connecting', sorting = s.state === 'sorting';
   const free = (s.state === 'ready' || s.state === 'moving') && !s.paused;
   const [title, detail, alert] = words(s);
@@ -268,14 +278,14 @@ function render(s) {
   if (!live && !$('film').hidden) $('film').removeAttribute('src');
   $('film').hidden = !live; $('cover').hidden = live;
   $('cover').toggleAttribute('data-wait', connecting);
-  put($('coverTitle'), connecting ? cap(s.note) + '…' : s.error ? 'That did not work.' : s.demo ? 'This is the demo.' : 'The arm is not connected.');
-  put($('coverText'), connecting ? 'This takes a few seconds. The arm does not move yet.' : s.error || (s.demo
-    ? 'A drawn table and a drawn arm. Nothing real moves.' : 'Turn on the power strip, then connect. The arm does not move until you press a button.'));
+  put($('coverTitle'), connecting ? cap(s.note) + '…' : s.error ? 'That did not work.' : s.demo ? 'This is the demo.' : 'Press Connect to start.');
+  put($('coverText'), connecting ? 'This takes a few seconds. Keep clear: after a countdown the arm goes home.' : s.error || (s.demo
+    ? 'A drawn table and a drawn arm. Nothing real moves.' : 'Turn on the power strip, take your hands away, then connect. After 3 seconds the arm goes home by itself.'));
   $('coverText').classList.toggle('bad', !!s.error && !connecting);
   $('video').classList.toggle('put', s.demo);
 
   $('start').hidden = sorting; $('start').disabled = s.state !== 'ready' || s.paused;
-  $('finish').hidden = !sorting; $('finish').disabled = s.paused || s.finishing;
+  $('finish').hidden = !sorting; $('finish').disabled = (s.paused && !!s.step) || s.finishing;
   put($('finish'), s.finishing ? 'Finishing…' : 'Finish sorting');
   $('pick').hidden = !(sorting && s.ask); $('pick').disabled = s.paused || s.hand || !!s.step || !/press g$/.test(s.note);
   $('stop').hidden = s.paused; $('goOn').hidden = !s.paused; $('stop').disabled = !working(s);
@@ -284,7 +294,10 @@ function render(s) {
   $('demo').hidden = !s.demo; $('hand').disabled = $('clear').disabled = !live;
 
   $('servos').disabled = !free;
-  for (const b of $('places').children) b.disabled = s.state !== 'ready' || s.paused;
+  $('locked').hidden = free; $('unlock').hidden = !sorting || $('finish').disabled;
+  put($('why'), !live ? 'Press Connect first.' : s.paused && (s.step || !sorting) ? 'Locked: the arm stopped in the middle of a move. Press Go on first.'
+    : s.finishing ? 'Locked until the arm has finished.' : 'Locked while sorting is on.');
+  for (const b of $('places').children) b.disabled = !free;
   for (const [ch] of SERVOS) {
     const at = s.angles[ch], a = asked[ch];
     if (a && (at === a.to || (s.state !== 'moving' && Date.now() > a.until))) delete asked[ch];
@@ -302,11 +315,15 @@ function render(s) {
 }
 
 // ---------------------------------------------------------------- listen to gui.py
-const ear = new EventSource('/state');
+// the time says which tab is the newest: gui.py lets go of the older ones
+const ear = new EventSource('/state?tab=' + Date.now());
 ear.onmessage = e => render(JSON.parse(e.data));
 ear.onerror = () => {
   if (!state) state = {demo: false, angles: {}, counts: {red: 0, green: 0, yellow: 0, other: 0}, log: [], step: '', note: ''};
-  render({...state, state: 'off', paused: false, hand: false, ask: false, error: 'The control program is not running. Start it again: python gui.py'});
+  retired = ear.readyState === EventSource.CLOSED;
+  render({...state, state: 'off', paused: false, hand: false, ask: false, error: retired
+    ? 'The panel is open in a newer tab. You can close this one.' : 'The control program is not running. Start it again: python gui.py'});
+  if (retired) { put($('coverTitle'), 'Open in another tab.'); put($('connect'), 'Use it here'); put($('detail'), 'This tab is not connected any more.'); }
 };
 </script>
 </body>

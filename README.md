@@ -49,10 +49,11 @@ python gui.py
 ```
 
 This opens a control panel in your browser: live picture, start, **STOP** (also the Space key), a count
-for every bowl, and sliders to move each servo by hand. It sorts with the same code as `kin_sort.py`.
+for every bowl, and sliders to move each servo by hand (locked while sorting is on: press **Finish sorting** first). It sorts with the same code as `kin_sort.py`.
 Close `kin_sort.py` first: only one program can use the camera and the arm.
 
-* Pressing **Connect** does not move the arm. **Start sorting** moves it to `home` first.
+* After you press **Connect**, the arm counts down 3 seconds and goes to `home`: keep clear. If the power was
+  off before, it goes there in quick jumps, so fold it near `home` by hand first.
 * If you close the page while the arm works, the arm stops.
 * `python gui.py --demo` shows the same panel with a drawn table and arm: no camera, no Arduino.
 

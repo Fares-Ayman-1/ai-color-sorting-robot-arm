@@ -8,6 +8,7 @@ Run (close kin_sort.py, arm_control.py and the other scripts first):
 The page opens by itself: http://localhost:8770  (only this computer can open it).
 It uses the same code as kin_sort.py to see, choose and sort the blocks.
 
+After you press Connect the arm goes home by itself, after a countdown of 3 seconds: keep clear.
 STOP (or the Space key) makes the arm slow down and stand still until you press Go on.
 If the page is closed while the arm works, the arm stops too.
 The switch of the power strip is the real emergency stop.
@@ -34,6 +35,8 @@ PORT = 8770
 PAGE = Path(__file__).with_name("gui.html")
 PLACES = ["home", "red", "green", "yellow", "other"]        # poses with a button on the page
 NOBODY_S = 3.0                                              # page closed this long: stop the arm
+COUNTDOWN_S = 3.0                                           # time to take your hands away before it goes home
+JUMP_S = 0.7                                                # a servo at an unknown place needs this long to arrive
 
 
 class Stopped(Exception):
@@ -123,9 +126,11 @@ class Robot:
         self.lines, self.line_no = [], 0
         self.jobs = queue.Queue()
         self.wanted, self.lock = {}, threading.Lock()       # servo moves asked for by hand
+        self.place = None           # a place asked for with a "Go to" button
         self.jpeg, self.picture_no = None, 0
         self.new = threading.Condition()
         self.pages, self.page_at, self.videos = 0, time.time(), 0
+        self.newest = 0             # the panel tab opened last (a time): only that one stays connected
         self.seen = 0
         self.thread = threading.Thread(target=self._work, daemon=True)
         self.thread.start()
@@ -169,6 +174,9 @@ class Robot:
             screen.manual = bool(data["on"])
         elif name == "zero":
             self.counts = dict.fromkeys(self.counts, 0)
+        elif name == "finish" and state == "sorting" and screen.paused and not self.arm.label:
+            screen.quit = True                  # stopped between two blocks: nothing has to move
+            screen.paused = False               # after quit, so that no new pick can begin
         elif screen.paused:
             return "The arm is stopped. Press Go on first."
         elif name in ("finish", "relearn", "pick"):
@@ -181,12 +189,19 @@ class Robot:
                 return "No such servo or angle."
             with self.lock:
                 self.wanted[ch] = deg
+        elif name == "place" and state in ("ready", "moving"):
+            if data["to"] not in PLACES:
+                return "No such place."
+            with self.lock:                     # during a move: go there next. The last press counts
+                self.place, self.wanted = data["to"], {}
+        elif name in ("move", "place"):
+            return "Sorting is on. Press Finish sorting first, then move the arm by hand."
         elif name == "start" and state == "ready":
             self.jobs.put(("sort", None))
-        elif name == "place" and state == "ready" and data["name"] in PLACES:
-            self.jobs.put(("place", data["name"]))
+        elif name == "start" and state == "sorting":
+            pass                                # a double click: it is sorting already
         else:
-            return "Wait until the arm is ready."
+            return "The arm is still moving. Press it again when the panel says Ready."
         return None
 
     def show(self, view, note):
@@ -242,34 +257,68 @@ class Robot:
         self.say("connected")
         if not known:
             self.say("The servo board does not know where the arm is. That is normal after the power was off: "
-                     "the first move can be a jump, so keep clear. Otherwise check the SDA and SCL wires.")
+                     "it goes home in quick jumps, so keep clear. Otherwise check the SDA and SCL wires.")
         if not arm.can_pause:
             self.say("old servo_control.ino on the Uno: STOP works only after the move under way. Upload it again.")
-        self.state = "ready"
+        self._go_home(known)
+
+    def _go_home(self, known):
+        """Right after connecting. known = the servos whose place the servo board knows."""
+        home = {int(c): a for c, a in self.poses["home"].items() if int(c) != armlib.GRIPPER}
+        if all(c in known and abs(known[c] - a) <= 1 for c, a in home.items()):
+            return                              # it is there already
+        screen = self.screen
+        self.state, screen.working = "moving", True
+        try:
+            start = time.time() + COUNTDOWN_S
+            while time.time() < start:
+                self.arm.label = f"going home in {int(start - time.time()) + 1}"
+                self._look()
+                if screen.abort:
+                    raise Stopped
+                if screen.paused:               # after Go on: count again from the beginning
+                    start = time.time() + COUNTDOWN_S
+        finally:
+            screen.working = False
+        self.arm.label = "going to home"
+        # an unknown servo jumps. One after the other: less force and less current. Shoulder first = up
+        for c in sorted(home, key=[1, 2, 7, 4, 0].index):
+            if c not in known:
+                self.arm.move_many({c: home[c]})
+                time.sleep(JUMP_S)
+        sortlib.carry(self.arm, self.poses, "home")
+
+    def _look(self):
+        """Show the next picture, without looking for blocks."""
+        self.seen, frame = self.eyes.next(self.seen)
+        if frame is None:
+            raise RuntimeError("The camera stopped. Check its USB cable.")
+        view = detect.draw(frame, [], self.vision["roi"], False, 0, False)
+        kin_sort.draw_area(view, self.cfg)
+        self.screen.show(view, "")
 
     def _next_job(self):
         """Do one wish. Without any: show the next picture."""
         with self.lock:
-            wanted, self.wanted = self.wanted, {}
+            place, self.place = self.place, None
+            wanted = {}
+            if not place:
+                wanted, self.wanted = self.wanted, {}
+        if place:
+            self.state, self.arm.label = "moving", f"going to {place}"
+            sortlib.carry(self.arm, self.poses, place)
+            return
         if wanted:
             self.state, self.arm.label = "moving", "moving by hand"
             self.arm.move_many(wanted)
             return
         self.state = "ready"
         try:
-            job, name = self.jobs.get_nowait()
+            job, _ = self.jobs.get_nowait()
         except queue.Empty:
-            self.seen, frame = self.eyes.next(self.seen)
-            if frame is None:
-                raise RuntimeError("The camera stopped. Check its USB cable.")
-            view = detect.draw(frame, [], self.vision["roi"], False, 0, False)
-            kin_sort.draw_area(view, self.cfg)
-            self.screen.show(view, "")
+            self._look()
             return
-        if job == "place":
-            self.state, self.arm.label = "moving", f"going to {name}"
-            sortlib.carry(self.arm, self.poses, name)
-        elif job == "sort":
+        if job == "sort":
             self._sort()
         self.jobs = queue.Queue()               # forget double clicks
 
@@ -294,7 +343,7 @@ class Robot:
         arm, eyes, cap = self.arm, self.eyes, self.cap
         self.error, self.note = error, ""
         self.arm = self.eyes = self.cap = self.screen = None
-        self.wanted, self.jobs = {}, queue.Queue()
+        self.wanted, self.place, self.jobs = {}, None, queue.Queue()
         if eyes:
             eyes.close()
         if arm:
@@ -356,14 +405,21 @@ class Page(BaseHTTPRequestHandler):
     def do_GET(self):
         if not self.allowed():
             return
-        path = self.path.split("?")[0]
+        path, _, query = self.path.partition("?")
+        if path != "/" and self.headers.get("Sec-Fetch-Site", "same-origin") not in ("same-origin", "none"):
+            self.send_error(403)                # another website wants to look
+            return
         try:
             if path == "/":
                 body = PAGE.read_bytes()
                 self.head("text/html; charset=utf-8", len(body))
                 self.wfile.write(body)
             elif path == "/state":
-                self.send_state()
+                self.send_state(int(query[4:]) if query[4:].isdecimal() else 0)     # "tab=<time>"
+            elif path == "/now":                # the state once, for a look from outside
+                body = json.dumps(self.robot.snapshot()).encode()
+                self.head("application/json", len(body))
+                self.wfile.write(body)
             elif path == "/video":
                 self.send_video()
             else:
@@ -371,14 +427,24 @@ class Page(BaseHTTPRequestHandler):
         except OSError:
             pass                                # the page was closed
 
-    def send_state(self):
-        """Keep sending the state: at once when it changes, and twice a second anyway."""
-        self.head("text/event-stream")
+    def send_state(self, tab):
+        """Keep sending the state: at once when it changes, and twice a second anyway.
+
+        Only to the newest tab. A browser allows 6 connections to one address: with many tabs
+        open they would all be taken, and no button would work any more, not even STOP."""
         robot, before, at = self.robot, None, 0
         with robot.lock:
-            robot.pages += 1
+            old = tab < max(robot.newest, 1)
+            if not old:
+                robot.newest = tab
+                robot.pages += 1
+        if old:
+            self.send_response(204)             # tells the browser: do not try again
+            self.end_headers()
+            return
         try:
-            while True:
+            self.head("text/event-stream")
+            while robot.newest == tab:
                 now = json.dumps(robot.snapshot())
                 if now != before or time.time() - at > 0.5:
                     self.wfile.write(f"data: {now}\n\n".encode())
@@ -418,7 +484,10 @@ class Page(BaseHTTPRequestHandler):
             return
         try:
             data = json.loads(sent)
-            problem = self.robot.command(data.pop("name"), data)
+            name = data.pop("name")
+            problem = self.robot.command(name, data)
+            if problem:
+                print(f"button {name} {data or ''}: {problem}")
         except (ValueError, KeyError, TypeError, AttributeError) as e:
             problem = f"not understood: {e}"
         body = json.dumps({"problem": problem}).encode()

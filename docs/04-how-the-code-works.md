@@ -303,9 +303,12 @@ A small web server on this computer only (`http://localhost:8770`) with one page
   sorting stops: the servos have no power, or the SDA/SCL wires are loose or swapped.
 * `Arm.positions()` reads the real servo angles back from the Uno, so the sliders start where the arm is.
   When the board knows nothing (just switched on, or SDA/SCL wrong) they show the home angles, and the log says so.
+* After connecting, `_go_home()` counts down 3 seconds and moves the arm home. Servos at an unknown place jump,
+  so they go one after the other, the shoulder first.
 * **Safety:** the page must be open while the arm works; after 3 seconds without it the arm stops and
-  waits for *Go on*. Other websites in your browser can't send commands (`allowed()`, the `X-Panel` header).
-* When you move the arm by hand it does **not** watch for hands, the same as `arm_control.py`.
+  waits for *Go on*. Only the newest tab is connected, so old tabs can't block the buttons. Other websites in your browser can't send commands (`allowed()`, the `X-Panel` header).
+* The hand controls are locked while sorting is on: *Finish sorting* unlocks them, also after STOP if no block
+  is being picked. When you move the arm by hand it does **not** watch for hands, the same as `arm_control.py`.
 * **`gui_demo.py`** draws a table, blocks and an arm for `--demo`. Finding, choosing and the angles
   are still done by the real code.
 
