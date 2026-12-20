@@ -242,67 +242,67 @@ T The eyes: finding blocks, colours and hands ~ العيون: إيجاد الم�
 ~ لكل قطعة نأخذ المربع والمركز ولون الرسم.
 248-251 Draw the box, a dot at the centre, and a text with colour and position.
 ~ نرسم المربع ونقطة في المركز ونصًا باللون والمكان.
-252-255 At the bottom, write the number of objects and the keys. Return the picture.
-~ في الأسفل نكتب عدد القطع والمفاتيح. ثم نرجّع الصورة.
+252-257 At the bottom, write the number of objects and the keys. `footer=False` leaves this line out (the control panel has buttons instead). Return the picture.
+~ في الأسفل نكتب عدد القطع والمفاتيح. القيمة `footer=False` تلغي هذا السطر (لوحة التحكم فيها أزرار بدلًا منه). ثم نرجّع الصورة.
 
 ## Opening the right camera ~ فتح الكاميرا الصحيحة
-258-259 `open_camera`: Windows has two ways to open a camera, so try both.
+260-261 `open_camera`: Windows has two ways to open a camera, so try both.
 ~ الدالة `open_camera`: ويندوز لديه طريقتان لفتح الكاميرا فنجرب الاثنتين.
-260-265 Open it and try up to 10 pictures. The first good one means it works.
+262-267 Open it and try up to 10 pictures. The first good one means it works.
 ~ نفتحها ونجرب حتى 10 صور. أول صورة سليمة معناها أنها تعمل.
-266-267 It didn't work: let go of it. `None` = no camera.
+268-269 It didn't work: let go of it. `None` = no camera.
 ~ لم تعمل: نتركها. القيمة `None` = لا توجد كاميرا.
-270-271 `table_share`: what part of the view is bright and without colour, like our white table?
+272-273 `table_share`: what part of the view is bright and without colour, like our white table?
 ~ الدالة `table_share`: ما نسبة الصورة الفاتحة عديمة اللون، مثل طاولتنا البيضاء؟
-272-274 Make it 640×480, cut out the work area, change to HSV.
+274-276 Make it 640×480, cut out the work area, change to HSV.
 ~ نجعلها 640×480 ونقص منطقة العمل ونحوّل إلى HSV.
-275 The share of pixels that are bright (V > 150) and have little colour (S < 70).
+277 The share of pixels that are bright (V > 150) and have little colour (S < 70).
 ~ نسبة البكسلات الفاتحة (V > 150) وقليلة اللون (S < 70).
-278-281 `open_table_camera`: Windows can swap camera numbers, so we find the one that sees the table.
+280-283 `open_table_camera`: Windows can swap camera numbers, so we find the one that sees the table.
 ~ الدالة `open_table_camera`: ويندوز قد يبدّل أرقام الكاميرات، لذلك نبحث عن التي ترى الطاولة.
-282 Try the preferred number first, then the others from 0 to 3.
+284 Try the preferred number first, then the others from 0 to 3.
 ~ نجرب الرقم المفضل أولًا ثم الباقي من 0 إلى 3.
-283-286 No picture: go to the next one. `continue` skips the rest of this round.
+285-288 No picture: go to the next one. `continue` skips the rest of this round.
 ~ لا توجد صورة: ننتقل للتالية. الكلمة `continue` تتخطى باقي هذه الدورة.
-287-290 Read 25 pictures so the camera can set its brightness; keep the last good one.
+289-292 Read 25 pictures so the camera can set its brightness; keep the last good one.
 ~ نقرأ 25 صورة حتى تضبط الكاميرا إضاءتها، ونحتفظ بآخر صورة سليمة.
-291-294 If enough of it is white, this is the table: return the camera and its number.
+293-296 If enough of it is white, this is the table: return the camera and its number.
 ~ لو كان الأبيض كافيًا فهذه هي الطاولة: نرجّع الكاميرا ورقمها.
-295-296 Otherwise say so and close this camera.
+297-298 Otherwise say so and close this camera.
 ~ وإلا نذكر ذلك ونغلق هذه الكاميرا.
-297 No camera sees the table.
+299 No camera sees the table.
 ~ لا توجد كاميرا ترى الطاولة.
 
 ## main(): the test program ~ main(): برنامج التجربة
-300-301 Use the camera number you typed, or 1.
+302-303 Use the camera number you typed, or 1.
 ~ نستخدم رقم الكاميرا الذي كتبته أو 1.
-302-307 Open it. If that fails, print what to try.
+304-309 Open it. If that fails, print what to try.
 ~ نفتحها. لو فشلت نطبع ما يمكن تجربته.
-308-311 Load the settings and prepare the variables. `steady` counts how long the scene stays the same.
+310-313 Load the settings and prepare the variables. `steady` counts how long the scene stays the same.
 ~ نحمّل الإعدادات ونجهز المتغيرات. المتغير `steady` يعدّ كم مرة بقي المشهد كما هو.
-312-314 Print the help, then repeat forever. `try` makes sure the camera is closed at the end.
+314-316 Print the help, then repeat forever. `try` makes sure the camera is closed at the end.
 ~ نطبع المساعدة ثم نكرر باستمرار. الكلمة `try` تضمن إغلاق الكاميرا في النهاية.
-315-318 Read a picture; stop if the camera is gone.
+317-320 Read a picture; stop if the camera is gone.
 ~ نقرأ صورة، ونتوقف لو انقطعت الكاميرا.
-319-320 Find the objects, draw them and show the window.
+321-322 Find the objects, draw them and show the window.
 ~ نجد القطع ونرسمها ونعرض النافذة.
-322-325 Make a rough list of what we see (in steps of 25 pixels) and compare it with the last one.
+324-327 Make a rough list of what we see (in steps of 25 pixels) and compare it with the last one.
 ~ نصنع قائمة تقريبية لما نراه (بخطوات 25 بكسل) ونقارنها بالسابقة.
-326-327 Unchanged for 8 pictures: print it once.
+328-329 Unchanged for 8 pictures: print it once.
 ~ لم تتغير لمدة 8 صور: نطبعها مرة واحدة.
-329 Wait 1 ms for a key.
+331 Wait 1 ms for a key.
 ~ ننتظر 1 ملّي ثانية لضغطة مفتاح.
-330-331 q, Esc or closing the window ends the program.
+332-333 q, Esc or closing the window ends the program.
 ~ المفتاح q أو Esc أو إغلاق النافذة ينهي البرنامج.
-332-335 r: you draw the work area with the mouse and it is saved.
+334-337 r: you draw the work area with the mouse and it is saved.
 ~ المفتاح r: ترسم منطقة العمل بالماوس ويتم حفظها.
-336-338 b: remember this picture as the empty table.
+338-340 b: remember this picture as the empty table.
 ~ المفتاح b: نتذكر هذه الصورة كطاولة فارغة.
-339-340 c: forget it.
+341-342 c: forget it.
 ~ المفتاح c: ننساها.
-341-346 + and − change the smallest allowed object size by 200 pixels and save it.
+343-348 + and − change the smallest allowed object size by 200 pixels and save it.
 ~ المفتاحان + و− يغيّران أصغر حجم مسموح بمقدار 200 بكسل ويحفظانه.
-347-349 `finally` always runs: let go of the camera and close the windows.
+349-351 `finally` always runs: let go of the camera and close the windows.
 ~ الكلمة `finally` تعمل دائمًا: نترك الكاميرا ونغلق النوافذ.
-352-353 Start `main` when this file is run directly.
+354-355 Start `main` when this file is run directly.
 ~ نشغّل `main` عند تشغيل الملف مباشرة.

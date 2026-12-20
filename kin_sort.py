@@ -41,11 +41,16 @@ SETTLE = 0.3
 CLEAR_S = 1.0               # the hand must be gone this long before the arm goes on
 QUIET_S = 0.8               # nothing may move in the picture this long before a pick
 MAX_MISSES = 3              # then leave a block alone until somebody moves it
+ARM_SEEN = 0.03             # share of the picture the arm must cover when it is down at a block
+NOT_MOVED = ("The arm did not move. Switch the power strip off and fold the arm up to home by hand: it may jump "
+             "later. Check the servo power (V+, GND) and the SDA and SCL wires (loose or swapped?), then switch on")
 
 
-def cycle(arm, poses, cfg, above, grasp, color):
+def cycle(arm, poses, cfg, above, grasp, color, arm_seen=lambda: True):
     """Pick at the computed angles and drop into the colour's bin. Returns the bin name,
-    or None if a hand came in before the grab: the block may have moved, so look again."""
+    or None if a hand came in before the grab: the block may have moved, so look again.
+    arm_seen() tells whether the camera saw the arm come down. The Uno can't know: it answers
+    "moved" even when the servo board gets no power or no commands."""
     home = {int(c): a for c, a in poses["home"].items()}
     bin_name = color if color in BINS else "other"
     g = armlib.GRIPPER
@@ -68,6 +73,10 @@ def cycle(arm, poses, cfg, above, grasp, color):
         step("back home")
         sortlib.carry(arm, poses, "home")
         return None
+    if not arm_seen():
+        step("back home")
+        sortlib.carry(arm, poses, "home")       # so the servo board waits with the home angles
+        raise RuntimeError(NOT_MOVED)
     step("close gripper")
     arm.move_many({g: cfg["gripper"]["closed"]})
     time.sleep(SETTLE)
@@ -124,6 +133,17 @@ def near(a, b, pixels=25):
     return max(abs(a[0] - b[0]), abs(a[1] - b[1])) <= pixels
 
 
+def small_grey(frame):
+    return cv2.GaussianBlur(cv2.resize(cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY), (160, 120)), (5, 5), 0)
+
+
+def changed_share(a, b):
+    """Which part of the middle of small picture b looks different from a? 0..1"""
+    a, b = a[2:, 28:122] + 1.0, b[2:, 28:122] + 1.0
+    b /= np.median(b / a)                       # the camera may change its brightness
+    return float(np.mean(np.abs(b - a) > 40))
+
+
 class Eyes:
     """Reads the camera on its own thread, so hands are seen while the arm is moving too."""
 
@@ -136,6 +156,8 @@ class Eyes:
         self.hand_at = self.moved_at = time.time()
         self.hits = 0
         self.before = []            # small grey pictures of the last frames, to see movement
+        self.start = None           # small grey picture from just before a pick
+        self.arm_share = 0.0        # the most that changed since then, 0..1
         self.sink = None            # the recorder's function, gets every frame
         self.dead = False           # no more pictures from the camera
         self.stop = threading.Event()
@@ -161,10 +183,13 @@ class Eyes:
 
     def _look(self, frame):
         now = time.time()
-        small = cv2.GaussianBlur(cv2.resize(cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY), (160, 120)), (5, 5), 0)
+        small = small_grey(frame)
         self.before = self.before[-3:] + [small]
         if np.mean(cv2.absdiff(small, self.before[0]) > 20) > 0.004:
             self.moved_at = now
+        start = self.start
+        if start is not None:
+            self.arm_share = max(self.arm_share, changed_share(start, small))
         box = detect.find_hand(frame, self.background) if self.background is not None else None
         self.hits = self.hits + 1 if box else 0
         if self.hits >= 2:                       # twice in a row: not just a blurred picture
@@ -177,6 +202,17 @@ class Eyes:
         with self.new:
             self.frame, self.n = frame, self.n + 1
             self.new.notify_all()
+
+    def watch_arm(self):
+        """Call before a pick. From then on arm_seen() tells whether the arm came into view."""
+        with self.new:
+            frame = self.frame
+        self.arm_share = 0.0
+        self.start = small_grey(frame)
+
+    def arm_seen(self):
+        self.start = None
+        return self.arm_share > ARM_SEEN
 
     def next(self, seen):
         """Wait for a frame newer than number `seen`. Returns (number, frame), frame None = camera gone."""
@@ -223,11 +259,23 @@ class Eyes:
 class Window:
     """The video window and its keys. Also kept alive while the arm moves (see hold())."""
     NAME = "kin_sort"
+    footer = True               # the line with the keys at the bottom of the picture
 
-    def __init__(self, eyes, cfg):
+    def __init__(self, eyes, cfg, manual=False):
         self.eyes, self.cfg = eyes, cfg
+        self.manual = manual                    # wait for "go" before every pick
         self.paused = self.quit = self.relearn = self.go = False
         self.shown = 0
+
+    # gui.py has its own versions of these three
+    def say(self, text):
+        print(text)
+
+    def dropped(self, block, bin_name):
+        """A pick is finished. Whether the block is really gone is seen in table()."""
+
+    def table(self, places):
+        """The hands are away and the blocks lie still: they are at these places."""
 
     def show(self, view, note):
         if self.paused:
@@ -337,6 +385,110 @@ def draw_area(view, cfg):
                 cv2.circle(view, (int(p[0]), int(p[1])), 1, (255, 0, 255), -1)
 
 
+def sort_blocks(arm, poses, cfg, eyes, window, vision, record=False):
+    """The main loop: look, choose a block, sort it, look again, until window.quit.
+    The arm must be at home. Returns 0, or 1 when the camera or the arm stopped working."""
+    roi, min_area = vision["roi"], vision["min_area"]
+    inside = lambda pixel: kin.inside_area(cfg, pixel)
+    seen, still, last = 0, 0, []
+    misses = {}                                 # center of a block -> times it was not picked up
+    while not window.quit:
+        seen, frame = eyes.next(seen)
+        if frame is None:
+            window.say("camera stopped")
+            return 1
+        if window.relearn:
+            window.relearn = False
+            eyes.learn(None)
+        if eyes.background is None:
+            note = "learning the empty table - hands away"
+            if eyes.quiet() and not window.paused:
+                empty, why = detect.learn_empty(frame, roi, inside, min_area)
+                if empty is None:
+                    note = f"{why} - clear the table"
+                else:
+                    eyes.learn(empty)
+                    window.say("empty table learned - put blocks down")
+            window.show(detect.draw(frame, [], roi, False, min_area, window.footer), note)
+            continue
+
+        objects = detect.detect(frame, roi, eyes.background, min_area)
+        # what touches the border of the work area, outside the dotted line, is in a bowl
+        here = [o for o in objects if inside(o["center"]) or not o["edge"]]
+        if eyes.quiet() and not eyes.hand:      # follow slow changes: light, and bowls that
+            free = np.ones((480, 640), np.uint8)    # get filled, emptied and moved
+            for o in here:
+                x, y, w, h = o["box"]               # but never learn a block or its shadow
+                free[max(0, y - 60):y + h + 60, max(0, x - 60):x + w + 60] = 0
+            eyes.follow(frame, free)
+        ready, note = None, "put blocks down"
+        places = [o["center"] for o in here]
+        still = still + 1 if here and same_places(last, places) else 0
+        last = places
+        # big and reaching in from the border: a sleeve or a tool. Big in the middle: blocks touching
+        if eyes.hand or any(o["area"] > detect.MAX_BLOCK and o["edge"] for o in objects):
+            still, note = 0, "something big in view - waiting"
+        elif not here:
+            misses = {}
+            window.table(places)
+        elif still < STILL_FRAMES or not eyes.quiet():
+            note = "holding still..."
+        else:
+            # forget misses where no block is any more: picked after all, or moved
+            misses = {c: n for c, n in misses.items() if any(near(c, q) for q in places)}
+            window.table(places)
+            ready, why = choose(cfg, here, misses)
+            count = f"{len(here)} blocks: " if len(here) > 1 else ""
+            if ready:
+                o, _, (x, y, _) = ready
+                note = f"{count}{o['color']} at ({x:.0f}, {y:.0f}) mm" + (" - press g" if window.manual else "")
+            else:
+                note = count + why
+        view = detect.draw(frame, objects, roi, True, min_area, window.footer)
+        draw_area(view, cfg)
+        if ready:                               # ring = the next one
+            cv2.circle(view, ready[0]["middle"], 55, (255, 255, 255), 3)
+        window.go = False
+        window.show(view, note)
+        if not ready or window.quit or window.paused or window.relearn or (window.manual and not window.go):
+            continue
+
+        o, (above, grasp), (x, y, z) = ready
+        window.say(f"picking {o['color']} object at pixel {o['center']} = ({x:.0f}, {y:.0f}) mm,"
+                   f" grab height {z:.1f} mm ...")
+        dropped = error = None
+        eyes.watch_arm()
+        if not record:
+            try:
+                dropped = cycle(arm, poses, cfg, above, grasp, o["color"], eyes.arm_seen)
+            except Exception as e:
+                error = e
+        else:
+            folder = Path(__file__).with_name("recordings") / time.strftime(f"%Y%m%d-%H%M%S_{o['color']}")
+            info = (f"{o['color']} object at pixel {list(o['center'])} = x {x:.1f} y {y:.1f} mm, "
+                    f"grab height {z:.1f} mm\nabove: {above}\ngrasp: {grasp}")
+            with Recorder(eyes, arm, folder) as rec:
+                try:
+                    dropped = cycle(rec, poses, cfg, above, grasp, o["color"], eyes.arm_seen)
+                except Exception as e:
+                    error = e
+            rec.save(view, info, error)
+            window.say(f"  recorded: {folder}")
+        if error:
+            window.say(f"  stopped: {error}")
+            return 1
+        if dropped:
+            window.say(f"  done: dropped in '{dropped}'")
+            window.dropped(o, dropped)
+            tries = next((n for c, n in misses.items() if near(c, o["center"])), 0)
+            misses = {c: n for c, n in misses.items() if not near(c, o["center"])}
+            misses[o["center"]] = tries + 1     # forgotten as soon as this place is seen empty
+        else:
+            window.say("  interrupted before the grab: looking again")
+        still, last, seen = 0, [], eyes.n
+    return 0
+
+
 def main(argv):
     manual = "--manual" in argv                     # --auto is the normal way now
     record = "--record" in argv
@@ -352,8 +504,7 @@ def main(argv):
     index = next((int(a) for a in argv if a.isdigit()), cfg["camera"].get("index", 0))
     print(__doc__)
     vision = detect.load_settings()                 # the work-area box set in detect.py
-    roi, min_area = vision["roi"], vision["min_area"]
-    cap, index = detect.open_table_camera(index, roi)
+    cap, index = detect.open_table_camera(index, vision["roi"])
     if cap is None:
         print("No camera sees the white table, so the arm stays where it is. Check that the webcam is\n"
               "plugged in and looks at the table, the light is on, and no other program uses the camera.")
@@ -368,106 +519,13 @@ def main(argv):
     if not arm.can_pause:
         print("Note: the Uno has the older servo_control.ino. With a hand in view the arm first finishes\n"
               "the move it is doing (up to 3 s). Upload servo_control.ino again to make it stop at once.")
-    inside = lambda pixel: kin.inside_area(cfg, pixel)
     eyes = None
     try:
         sortlib.carry(arm, poses, "home")
         eyes = Eyes(cap)
-        window = Window(eyes, cfg)
+        window = Window(eyes, cfg, manual)
         arm.hold = window.hold
-        seen, still, last = 0, 0, []
-        misses = {}                                 # center of a block -> times it was not picked up
-        while not window.quit:
-            seen, frame = eyes.next(seen)
-            if frame is None:
-                print("camera stopped")
-                return 1
-            if window.relearn:
-                window.relearn = False
-                eyes.learn(None)
-            if eyes.background is None:
-                note = "learning the empty table - hands away"
-                if eyes.quiet() and not window.paused:
-                    empty, why = detect.learn_empty(frame, roi, inside, min_area)
-                    if empty is None:
-                        note = f"{why} - clear the table"
-                    else:
-                        eyes.learn(empty)
-                        print("empty table learned - put blocks down")
-                window.show(detect.draw(frame, [], roi, False, min_area), note)
-                continue
-
-            objects = detect.detect(frame, roi, eyes.background, min_area)
-            # what touches the border of the work area, outside the dotted line, is in a bowl
-            here = [o for o in objects if inside(o["center"]) or not o["edge"]]
-            if eyes.quiet() and not eyes.hand:      # follow slow changes: light, and bowls that
-                free = np.ones((480, 640), np.uint8)    # get filled, emptied and moved
-                for o in here:
-                    x, y, w, h = o["box"]               # but never learn a block or its shadow
-                    free[max(0, y - 60):y + h + 60, max(0, x - 60):x + w + 60] = 0
-                eyes.follow(frame, free)
-            ready, note = None, "put blocks down"
-            places = [o["center"] for o in here]
-            still = still + 1 if here and same_places(last, places) else 0
-            last = places
-            # big and reaching in from the border: a sleeve or a tool. Big in the middle: blocks touching
-            if eyes.hand or any(o["area"] > detect.MAX_BLOCK and o["edge"] for o in objects):
-                still, note = 0, "something big in view - waiting"
-            elif not here:
-                misses = {}
-            elif still < STILL_FRAMES or not eyes.quiet():
-                note = "holding still..."
-            else:
-                # forget misses where no block is any more: picked after all, or moved
-                misses = {c: n for c, n in misses.items() if any(near(c, q) for q in places)}
-                ready, why = choose(cfg, here, misses)
-                count = f"{len(here)} blocks: " if len(here) > 1 else ""
-                if ready:
-                    o, _, (x, y, _) = ready
-                    note = f"{count}{o['color']} at ({x:.0f}, {y:.0f}) mm" + (" - press g" if manual else "")
-                else:
-                    note = count + why
-            view = detect.draw(frame, objects, roi, True, min_area)
-            draw_area(view, cfg)
-            if ready:                               # ring = the next one
-                cv2.circle(view, ready[0]["middle"], 55, (255, 255, 255), 3)
-            window.go = False
-            window.show(view, note)
-            if not ready or window.quit or window.paused or window.relearn or (manual and not window.go):
-                continue
-
-            o, (above, grasp), (x, y, z) = ready
-            print(f"picking {o['color']} object at pixel {o['center']} = ({x:.0f}, {y:.0f}) mm,"
-                  f" grab height {z:.1f} mm ...")
-            dropped = error = None
-            if not record:
-                try:
-                    dropped = cycle(arm, poses, cfg, above, grasp, o["color"])
-                except Exception as e:
-                    error = e
-            else:
-                folder = Path(__file__).with_name("recordings") / time.strftime(f"%Y%m%d-%H%M%S_{o['color']}")
-                info = (f"{o['color']} object at pixel {list(o['center'])} = x {x:.1f} y {y:.1f} mm, "
-                        f"grab height {z:.1f} mm\nabove: {above}\ngrasp: {grasp}")
-                with Recorder(eyes, arm, folder) as rec:
-                    try:
-                        dropped = cycle(rec, poses, cfg, above, grasp, o["color"])
-                    except Exception as e:
-                        error = e
-                rec.save(view, info, error)
-                print(f"  recorded: {folder}")
-            if error:
-                print(f"  stopped: {error}")
-                return 1
-            if dropped:
-                print(f"  done: dropped in '{dropped}'")
-                tries = next((n for c, n in misses.items() if near(c, o["center"])), 0)
-                misses = {c: n for c, n in misses.items() if not near(c, o["center"])}
-                misses[o["center"]] = tries + 1     # forgotten as soon as this place is seen empty
-            else:
-                print("  interrupted before the grab: looking again")
-            still, last, seen = 0, [], eyes.n
-        return 0
+        return sort_blocks(arm, poses, cfg, eyes, window, vision, record)
     finally:
         arm.hold = None
         if eyes:

@@ -14,6 +14,7 @@ misbehave, check the power and the wires before the code.**
 | Keys change the numbers in `arm_control.py` but nothing moves | a **different sketch** is on the Uno (an old test sketch answered `DONE` to `show`) | upload `servo_control/servo_control.ino` again; `show` must list `ch 0: …us now …` |
 | `the Uno did not understand 'm …'` | old firmware without the `m` command | upload `servo_control.ino` again |
 | Nothing moves at all, no error | power strip off, the series link or a rail wire is loose, or `V+` not connected | switch on; measure 5.5 to 6.0 V at the `V+`/`GND` screws. Much less means one supply is off, or the series link is wrong |
+| `The arm did not move` | the camera did not see the arm come down: `SDA` and `SCL` swapped or loose (this happened here), or no power on `V+`. The Uno answers `moved` anyway: it can't see the servos | power strip **off** and USB out, fold the arm up to home by hand (it can jump later). Check `A4` → `SDA` and `A5` → `SCL`, then the rail wires, the series link and the `V+`/`GND` screws; measure 5.5 to 6.0 V |
 | No reply / timeout, Uno seems frozen | loose I2C (`SDA`/`SCL`) or servo wire | check every wire, then reset the Uno |
 | Servos shake, twitch, or "vibrate" when several move | supply voltage dips | a second 1000 µF capacitor beside the first (one is fitted here); thick short power wires straight to the screws instead of through the breadboard rail; `V+` should stay above ~4.7 V while moving |
 | The breadboard rail or a power wire gets warm | more current than it is made for | switch off; run thick wires from the supplies [straight to the screws](01-parts-and-wiring.md#the-breadboard-rail-is-the-weak-point) |
@@ -61,7 +62,7 @@ misbehave, check the power and the wires before the code.**
 | The block falls out during the lift | gripper not closed tightly enough, or it grabbed only the top of a tall block | `kin_calibrate.py` → close the gripper firmly on a block → `k`; use smaller / shorter blocks |
 | A finger hits the block and knocks it over | the block is not where the camera thinks (calibration), or the block is tall | redo camera points near there; record with `--record` to see |
 | The arm hits a bowl on the way | the bowl pose is too low, or a bowl moved | record that bowl pose again, higher and over the middle |
-| It prints `done: dropped in 'red'` but the block is not in the bowl | the program cannot feel the block — it always says done | run with `--record` and look at `sheet.jpg` |
+| It prints `done: dropped in 'red'` but the block is not in the bowl | the program cannot feel the block. It only checks that the arm moved, and then whether the block is still on the table | run with `--record` and look at `sheet.jpg` |
 | With a hand in view the arm first finishes its move | older firmware on the Uno | upload `servo_control/servo_control.ino` again |
 | `too close together - move them apart` | the open gripper would hit a neighbour | leave about one and a half block widths between blocks |
 | `blocks touching - move them apart` | two blocks look like one patch, or one block is very big | separate them; for one big block raise `TWO_BLOCKS` in `detect.py` |

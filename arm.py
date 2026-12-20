@@ -17,6 +17,7 @@ Poses live in poses.json next to this file: {"home": {"0": 90, "1": 90, ...}}.
 Record them with arm_control.py (press P).
 """
 import json
+import re
 import sys
 import time
 from pathlib import Path
@@ -80,6 +81,21 @@ class Arm:
             return b""
         line, self._part = self._part.split(b"\n", 1)
         return line
+
+    def positions(self):
+        """Where the servos are now, read back from the Uno: {channel: degrees}. A servo that
+        has not moved since the power came on is left out: nobody knows where it is."""
+        self.ser.write(b"show\n")               # 16 lines like "ch 0: 500..2500us now 1490"
+        found, end = {}, time.time() + 3.0
+        while time.time() < end:
+            m = re.match(rb"ch (\d+): (\d+)\.\.(\d+)us now (\d+)", self._line())
+            if m:
+                ch, low, high, now = map(int, m.groups())
+                if ch in CHANNELS and now:
+                    found[ch] = max(0, min(180, round((now - low) * 180 / (high - low))))
+                if ch == 15:
+                    break
+        return found
 
     def move(self, channel, degrees, timeout=15.0):
         """Move one servo and wait until the Uno says it arrived."""

@@ -42,11 +42,27 @@ It runs by itself: it finds the camera that sees the white table, learns the tab
 The camera can miss a hand (a glove, a long sleeve), so keep the switch of the power strip
 in reach: it turns both servo supplies off and is the emergency stop.
 
+### With buttons instead of keys
+
+```powershell
+python gui.py
+```
+
+This opens a control panel in your browser: live picture, start, **STOP** (also the Space key), a count
+for every bowl, and sliders to move each servo by hand. It sorts with the same code as `kin_sort.py`.
+Close `kin_sort.py` first: only one program can use the camera and the arm.
+
+* Pressing **Connect** does not move the arm. **Start sorting** moves it to `home` first.
+* If you close the page while the arm works, the arm stops.
+* `python gui.py --demo` shows the same panel with a drawn table and arm: no camera, no Arduino.
+
 ## Files
 
 | File | Job |
 |---|---|
 | `kin_sort.py` | main program: camera window, waits for one still object, runs the pick, stops for hands |
+| `gui.py`, `gui.html` | control panel in the browser: the program and its page |
+| `gui_demo.py` | the drawn table, camera and arm for `python gui.py --demo` |
 | `detect.py` | opens the webcam, finds the object (not its shadow) and hands, names the colour |
 | `kinematics.py` | pixel -> mm on the table, grab height, inverse kinematics -> servo angles |
 | `sort.py` | safe carry path: shoulder up, turn, shoulder down onto the bowl |

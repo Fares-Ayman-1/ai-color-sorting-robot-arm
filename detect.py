@@ -236,7 +236,7 @@ def find_hand(frame, background, change_limit=0.28, skin=SKIN):
     return None
 
 
-def draw(frame, objects, roi, learned, min_area):
+def draw(frame, objects, roi, learned, min_area, footer=True):
     view = frame.copy()
     if roi:
         x, y, w, h = roi
@@ -249,6 +249,8 @@ def draw(frame, objects, roi, learned, min_area):
         cv2.circle(view, (cx, cy), 4, col, -1)
         cv2.putText(view, f"{o['color']} ({cx},{cy})", (x, max(15, y - 6)),
                     cv2.FONT_HERSHEY_SIMPLEX, 0.6, col, 2)
+    if not footer:
+        return view
     mode = "background learned" if learned else "colored objects only"
     cv2.putText(view, f"objects: {len(objects)}  {mode}  min area {min_area}   r b c +/- q",
                 (8, view.shape[0] - 10), cv2.FONT_HERSHEY_SIMPLEX, 0.45, (255, 255, 255), 1)

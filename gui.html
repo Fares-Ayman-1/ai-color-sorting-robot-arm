@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Robot arm control panel</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230C1733'/%3E%3Cpath d='M16 5l2.8 8.2L27 16l-8.2 2.8L16 27l-2.8-8.2L5 16l8.2-2.8z' fill='%23D3AE6C'/%3E%3C/svg%3E">
+<!-- The fonts are only nicer letters: without internet the page works the same. -->
+<link rel="stylesheet" media="print" onload="this.media='all'" href="https://fonts.googleapis.com/css2?family=Sora:wght@600;700&family=Hanken+Grotesk:wght@400;500;600&family=JetBrains+Mono:wght@500&display=swap">
+<style>
+:root{--navy:#0C1733;--band:#16275A;--cream:#F5F1EA;--gold:#D3AE6C;--goldb:#E3C58A;--line:#E5DFD0;--soft:#FBF8F2;--mute:rgba(12,23,51,.68);--stop:#C4302B;--ok:#62D6A2;
+  --ease:cubic-bezier(.16,1,.3,1)}
+*{box-sizing:border-box;margin:0}
+[hidden]{display:none!important}
+body{background:var(--cream);color:var(--navy);font:16px/1.5 "Hanken Grotesk",system-ui,sans-serif;min-height:100vh}
+h1,h2,.big{font-family:Sora,"Segoe UI",system-ui,sans-serif;font-weight:600;letter-spacing:-.025em}
+button,input{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
+
+header{min-height:68px;background:var(--navy);color:var(--cream);display:flex;align-items:center;gap:10px 18px;flex-wrap:wrap;padding:12px clamp(16px,3vw,32px)}
+.brand{display:flex;align-items:center;gap:9px;font:600 17px Sora,system-ui,sans-serif;letter-spacing:-.02em}
+.brand svg{width:18px}.brand b{color:var(--goldb);font-weight:700}
+h1{font-size:17px;padding-inline-start:18px;border-inline-start:1px solid #3C507E}
+.link{margin-inline-start:auto;display:flex;align-items:center;gap:14px}
+.conn{display:flex;align-items:center;gap:8px;font-size:15px}
+.conn i{width:9px;height:9px;border-radius:50%;background:#8E9ABB}
+.conn.on i{background:var(--ok)}.conn.wait i{background:var(--goldb);animation:blink 1s infinite alternate}
+@keyframes blink{to{opacity:.25}}
+
+.btn{border:1px solid var(--line);background:#fff;border-radius:999px;min-height:44px;padding:8px 20px;font-weight:600;cursor:pointer;transition:background .18s,border-color .18s}
+.btn:hover{border-color:var(--gold);background:var(--soft)}
+.btn:disabled{opacity:.42;cursor:default;background:#fff;border-color:var(--line)}
+.btn.gold{background:var(--gold);border-color:var(--gold);box-shadow:0 10px 26px -12px rgba(211,174,108,.7)}
+.btn.gold:hover{background:var(--goldb)}.btn.gold:disabled{background:var(--gold);box-shadow:none}
+.btn.dark{background:transparent;color:var(--cream);border-color:#3C507E}.btn.dark:hover{background:var(--band)}
+.btn.small{padding:6px 15px}
+
+main{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:20px;padding:20px clamp(16px,3vw,32px) 40px;max-width:1400px;margin-inline:auto;align-items:start}
+.col{display:grid;gap:20px;min-width:0}
+.card{background:#fff;border:1px solid var(--line);border-radius:22px;padding:20px 22px;box-shadow:0 1px 2px rgba(12,23,51,.04),0 18px 40px -28px rgba(12,23,51,.22)}
+.card h2{font-size:18px;margin-block-end:12px}
+.hint{color:var(--mute);font-size:14.5px}
+
+.video{position:relative;background:var(--navy);border-radius:22px;overflow:hidden;aspect-ratio:4/3;max-height:calc(100vh - 110px);width:100%}
+.video img{width:100%;height:100%;object-fit:contain;display:block}
+.video.put img{cursor:copy}
+.cover{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:14px;text-align:center;color:var(--cream);padding:24px}
+.cover .big{font-size:clamp(22px,3vw,32px);line-height:1.1}
+.cover p{color:rgba(245,241,234,.72);max-width:46ch}
+.cover .bad{color:#FFB4A8}
+.cover[data-wait] .btn{visibility:hidden}
+
+.now{display:grid;gap:4px;min-height:86px;align-content:start}
+.now .big{font-size:25px;line-height:1.12}
+.now.alert .big{color:var(--stop)}
+.actions{display:grid;gap:10px;margin-block-start:14px}
+#stop,#goOn{min-height:68px;font:700 21px Sora,system-ui,sans-serif;letter-spacing:-.01em;border-radius:18px}
+#stop{background:var(--stop);border-color:var(--stop);color:#fff}
+#stop:hover{background:#A92823}#stop:disabled{background:#fff;color:var(--navy);border-color:var(--line)}
+#stop small{font:500 14px "Hanken Grotesk",system-ui,sans-serif;letter-spacing:0;opacity:.85;margin-inline-start:8px}
+.check{display:flex;align-items:center;gap:10px;min-height:44px;cursor:pointer}
+.check input{width:20px;height:20px;accent-color:var(--navy)}
+.line{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.line+.hint{margin-block-start:10px}
+
+.bowls{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;list-style:none;padding:0}
+.bowls li{background:var(--soft);border:1px solid var(--line);border-radius:16px;padding:10px 4px;text-align:center;font-size:14.5px}
+.bowls b{display:block;font:600 28px/1.15 Sora,system-ui,sans-serif}
+.bowls i,.paint i{display:inline-block;width:11px;height:11px;border-radius:50%;margin-inline-end:6px}
+.red{background:#D72D2D}.green{background:#32A546}.yellow{background:#EFCB28}.other{background:#286EC8}
+
+.servos{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 32px;border:0;padding:0;min-width:0}
+.servo{display:grid;grid-template-columns:minmax(86px,auto) 44px minmax(0,1fr) 44px 46px;align-items:center;gap:6px}
+.servo label{font-weight:500}
+.servo button{width:44px;min-height:44px;padding:0;font-size:20px;line-height:1}
+.servo output{text-align:end;font:500 14.5px "JetBrains Mono",ui-monospace,Consolas,monospace}
+.servo input{width:100%;min-height:44px;accent-color:var(--navy)}
+fieldset:disabled{opacity:.5}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.go{margin-block-start:14px;padding-block-start:14px;border-block-start:1px solid var(--line)}
+.go>span{font-weight:500;margin-inline-end:6px}
+.paint{border:0;padding:0}
+.paint label{display:inline-flex;align-items:center;min-height:44px;padding:4px 12px;border:1px solid var(--line);border-radius:999px;cursor:pointer}
+.paint input{position:absolute;opacity:0}
+.paint label:has(:checked){border-color:var(--navy);box-shadow:inset 0 0 0 1px var(--navy)}
+.paint label:has(:focus-visible){outline:2px solid var(--gold);outline-offset:3px}
+.demo{border-color:var(--gold)}
+.demo .row{margin-block-start:12px}
+
+#log{list-style:none;padding:0;max-height:230px;overflow-y:auto;font-size:14.5px}
+#log li{display:grid;grid-template-columns:74px 1fr;gap:8px;padding:5px 0;border-block-start:1px solid var(--line);overflow-wrap:anywhere}
+#log li:first-child{border:0}#log time{font:500 13px/1.7 "JetBrains Mono",ui-monospace,Consolas,monospace;color:var(--mute)}
+#toast{position:fixed;inset-block-end:24px;inset-inline-start:50%;transform:translate(-50%,20px);background:var(--navy);color:var(--cream);padding:12px 22px;border-radius:16px;opacity:0;visibility:hidden;transition:.35s var(--ease);max-width:min(92vw,460px);z-index:9;box-shadow:0 18px 40px -18px rgba(12,23,51,.6)}
+#toast.on{opacity:1;visibility:visible;transform:translate(-50%,0)}
+
+@media(max-width:1080px){main{grid-template-columns:minmax(0,1fr) 340px}.servos{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:860px){
+  main{grid-template-columns:minmax(0,1fr);padding-block-end:120px}.col{display:contents}
+  .view{order:1}.control{order:2}.demo{order:3}.sorted{order:4}.hands{order:5}.logs{order:6}
+  h1{display:none}
+  .halt{position:fixed;inset-inline:0;inset-block-end:0;z-index:8;padding:10px 16px;background:var(--cream);border-block-start:1px solid var(--line)}
+  .halt .btn{width:100%}
+  #toast{inset-block-end:104px}
+}
+@media(min-width:861px){.halt{display:grid}}
+@media(max-width:420px){.servo{grid-template-columns:74px 44px minmax(0,1fr) 44px 42px;gap:4px}.card{padding:18px 16px}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1l2.9 8.1L23 12l-8.1 2.9L12 23l-2.9-8.1L1 12l8.1-2.9z" fill="#D3AE6C"/></svg><span>Quantro <b>AI</b></span></div>
+  <h1>Robot arm</h1>
+  <div class="link"><span class="conn" id="conn"><i></i><span></span></span><button class="btn small dark" id="disconnect" hidden>Disconnect</button></div>
+</header>
+
+<main>
+  <div class="col">
+    <section class="view" aria-label="Camera">
+      <div class="video" id="video">
+        <img id="film" alt="Live picture of the table, with the blocks the camera has found" hidden>
+        <div class="cover" id="cover">
+          <p class="big" id="coverTitle">The arm is not connected.</p>
+          <p id="coverText"></p>
+          <button class="btn gold" id="connect">Connect</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="card hands">
+      <h2>Move the arm by hand</h2>
+      <fieldset class="servos" id="servos" disabled></fieldset>
+      <div class="row go"><span>Go to</span><div class="row" id="places"></div></div>
+      <p class="hint" style="margin-top:12px">When you move it by hand, the arm does not watch for hands. Keep clear.</p>
+    </section>
+  </div>
+
+  <div class="col">
+    <section class="card control">
+      <div class="now" id="now" role="status"><p class="big" id="title"></p><p class="hint" id="detail"></p></div>
+      <div class="actions">
+        <button class="btn gold" id="start">Start sorting</button>
+        <button class="btn gold" id="pick" hidden>Pick it</button>
+        <button class="btn" id="finish" hidden>Finish sorting</button>
+        <div class="halt"><button class="btn" id="stop">STOP<small>or Space</small></button><button class="btn gold" id="goOn" hidden>Go on</button></div>
+      </div>
+      <label class="check" style="margin-top:8px"><input type="checkbox" id="ask">Ask me before every pick</label>
+      <div class="line"><span class="hint">Sees a hand or block that is not there?</span><button class="btn small" id="relearn">Learn table again</button></div>
+      <p class="hint">In an emergency, turn off the power strip.</p>
+    </section>
+
+    <section class="card demo" id="demo" hidden>
+      <h2>Demo table</h2>
+      <p class="hint">Nothing real moves. Click the picture to put a block down, or click a block to take it away.</p>
+      <div class="row"><fieldset class="paint row" id="paint"><legend class="hint">Block colour</legend></fieldset></div>
+      <div class="row"><label class="check"><input type="checkbox" id="hand">Put a hand in</label><button class="btn small" id="clear">Clear the table</button></div>
+    </section>
+
+    <section class="card sorted">
+      <div class="line"><h2>Sorted</h2><button class="btn small" id="zero" style="margin-top:-10px">Back to 0</button></div>
+      <ul class="bowls" id="bowls"></ul>
+    </section>
+
+    <section class="card logs"><h2>What happened</h2><ol id="log"></ol><p class="hint" id="noLog">Nothing yet.</p></section>
+  </div>
+</main>
+<div id="toast" role="alert"></div>
+
+<script>
+const $ = id => document.getElementById(id);
+const COLORS = {red: 'Red', green: 'Green', yellow: 'Yellow', other: 'Other'};
+const SERVOS = [[0, 'Base'], [1, 'Shoulder'], [2, 'Elbow'], [7, 'Wrist'], [4, 'Gripper turn'], [8, 'Gripper']];
+const STEPS = {'open gripper': 'Opening the gripper', 'go above object': 'Going above the block', 'down to object': 'Going down',
+  'close gripper': 'Closing the gripper', 'lift': 'Lifting', 'open over bin': 'Dropping it', 'back home': 'Going back home',
+  'up again': 'Going up again', 'going home': 'Going to the home position'};
+const cap = t => t && t[0].toUpperCase() + t.slice(1);
+const put = (el, text) => { if (el.textContent !== text) el.textContent = text; };
+let state = null, shownLog = 0, held = null, toastTimer;
+
+function toast(text) {
+  $('toast').textContent = text; $('toast').classList.add('on');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => $('toast').classList.remove('on'), 4500);
+}
+async function send(name, data = {}) {
+  try {
+    const r = await fetch('/do', {method: 'POST', headers: {'X-Panel': '1', 'Content-Type': 'application/json'}, body: JSON.stringify({name, ...data})});
+    const {problem} = await r.json();
+    if (problem) toast(problem);
+    return !problem;
+  } catch { toast('The control program does not answer. Is gui.py still running?'); return false; }
+}
+
+// ---------------------------------------------------------------- build the repeated parts
+for (const [k, name] of Object.entries(COLORS)) {
+  $('bowls').insertAdjacentHTML('beforeend', `<li><b id="n-${k}">0</b><i class="${k}"></i>${name}</li>`);
+  $('paint').insertAdjacentHTML('beforeend', `<label><input type="radio" name="paint" value="${k}" ${k === 'red' ? 'checked' : ''}><i class="${k}"></i>${k === 'other' ? 'Blue' : name}</label>`);
+}
+for (const [k, name] of [['home', 'Home'], ...Object.entries(COLORS).map(([k, n]) => [k, n + ' bowl'])]) {
+  const b = Object.assign(document.createElement('button'), {className: 'btn small', textContent: name});
+  b.onclick = () => send('place', {name: k}); $('places').append(b);
+}
+for (const [ch, name] of SERVOS) {
+  $('servos').insertAdjacentHTML('beforeend', `<div class="servo"><label for="s${ch}">${name}</label><button class="btn" aria-label="${name} 5 degrees less">−</button>
+    <input type="range" min="0" max="180" id="s${ch}"><button class="btn" aria-label="${name} 5 degrees more">+</button><output id="o${ch}">–</output></div>`);
+  const slider = $('s' + ch), [less, more] = slider.parentElement.querySelectorAll('button');
+  const go = () => { asked[ch] = {to: +slider.value, until: Date.now() + 700}; send('move', {channel: ch, degrees: +slider.value}); };
+  const step = d => { slider.value = +slider.value + d; $('o' + ch).value = slider.value + '°'; go(); };
+  slider.oninput = () => { held = ch; $('o' + ch).value = slider.value + '°'; };
+  slider.onchange = () => { held = null; go(); };
+  less.onclick = () => step(-5); more.onclick = () => step(5);
+}
+var asked = {};   // what was just asked for, until the arm has got there
+
+// ---------------------------------------------------------------- buttons
+for (const id of ['connect', 'disconnect', 'start', 'finish', 'pick', 'stop', 'relearn', 'zero', 'clear']) $(id).onclick = () => send(id);
+$('goOn').onclick = () => send('go_on');
+$('ask').onchange = e => send('ask', {on: e.target.checked});
+$('hand').onchange = e => send('hand', {on: e.target.checked});
+const working = s => s && (s.state === 'sorting' || s.state === 'moving') && !s.paused;
+addEventListener('keydown', e => {
+  if (e.code === 'Space' && working(state)) { e.preventDefault(); if (!e.repeat) send('stop'); }
+});
+addEventListener('keyup', e => { if (e.code === 'Space' && spaceStopped()) e.preventDefault(); });
+const spaceStopped = () => state && state.paused;      // releasing Space must not press a button
+$('film').onclick = e => {
+  if (!state?.demo) return;
+  const box = $('film').getBoundingClientRect(), k = Math.min(box.width / 640, box.height / 480);
+  const x = (e.clientX - box.left - (box.width - 640 * k) / 2) / k, y = (e.clientY - box.top - (box.height - 480 * k) / 2) / k;
+  if (x >= 0 && x < 640 && y >= 0 && y < 480)
+    send('block', {color: document.querySelector('[name=paint]:checked').value, x: Math.round(x), y: Math.round(y)});
+};
+
+// ---------------------------------------------------------------- what to say
+function words(s) {
+  if (s.state === 'off') return ['Not connected', 'Press Connect to start the camera and the arm.'];
+  if (s.state === 'connecting') return ['Connecting…', cap(s.note)];
+  if (s.paused) return ['Stopped', 'The arm stands still. Press Go on when everything is clear.', true];
+  const step = STEPS[s.step] || cap(s.step.replace(/^carry to (\w+)/, 'Carrying it to the $1 bowl').replace(/^going to (red|green|yellow|other)$/, 'Going to the $1 bowl'));
+  if (s.state === 'moving') return ['Moving', step];
+  if (s.state === 'ready') return ['Ready', 'Start sorting: the arm goes home first, so keep clear.'];
+  if (s.hand) return ['Hand in view', 'The arm waits and goes on 1 second after the hand is gone.', true];
+  const wait = s.finishing ? 'Then it stops sorting.' : '';
+  if (s.step) return [step, wait];
+  if (/^learning/.test(s.note)) return ['Learning the table', 'Keep your hands away for a moment.'];
+  if (/clear the table/.test(s.note)) return ['Clear the table', cap(s.note.split(' - ')[0]) + '.'];
+  if (s.note === 'put blocks down') return ['Put blocks down', 'Leave about one and a half block widths between them.'];
+  if (/^holding/.test(s.note)) return ['Looking…', 'Waiting until nothing moves.'];
+  const found = s.note.match(/^(?:(\d+) blocks: )?(\w+) at \(.*\) mm( - press g)?$/);
+  if (found) {
+    const many = found[1] ? found[1] + ' blocks on the table. ' : '';
+    return found[3] ? [`Next: ${found[2]} block`, many + 'Press Pick it. The white ring shows which one.'] : [`Found a ${found[2]} block`, many];
+  }
+  return [cap(s.note.replace(/^\d+ blocks: /, '').split(' - ')[0]) || 'Working', cap(s.note.split(' - ')[1] || '')];
+}
+
+function render(s) {
+  const was = state; state = s;
+  const off = s.state === 'off', connecting = s.state === 'connecting', sorting = s.state === 'sorting';
+  const free = (s.state === 'ready' || s.state === 'moving') && !s.paused;
+  const [title, detail, alert] = words(s);
+  put($('title'), title); put($('detail'), detail); $('now').classList.toggle('alert', !!alert);
+  $('conn').className = 'conn' + (off ? '' : connecting ? ' wait' : ' on');
+  put($('conn').lastElementChild, off ? 'Not connected' : connecting ? 'Connecting' : s.demo ? 'Demo, no real arm' : 'Camera and arm connected');
+  $('disconnect').hidden = off || connecting;
+
+  const live = !off && !connecting;
+  if (live && $('film').hidden) $('film').src = '/video?' + Date.now();
+  if (!live && !$('film').hidden) $('film').removeAttribute('src');
+  $('film').hidden = !live; $('cover').hidden = live;
+  $('cover').toggleAttribute('data-wait', connecting);
+  put($('coverTitle'), connecting ? cap(s.note) + '…' : s.error ? 'That did not work.' : s.demo ? 'This is the demo.' : 'The arm is not connected.');
+  put($('coverText'), connecting ? 'This takes a few seconds. The arm does not move yet.' : s.error || (s.demo
+    ? 'A drawn table and a drawn arm. Nothing real moves.' : 'Turn on the power strip, then connect. The arm does not move until you press a button.'));
+  $('coverText').classList.toggle('bad', !!s.error && !connecting);
+  $('video').classList.toggle('put', s.demo);
+
+  $('start').hidden = sorting; $('start').disabled = s.state !== 'ready' || s.paused;
+  $('finish').hidden = !sorting; $('finish').disabled = s.paused || s.finishing;
+  put($('finish'), s.finishing ? 'Finishing…' : 'Finish sorting');
+  $('pick').hidden = !(sorting && s.ask); $('pick').disabled = s.paused || s.hand || !!s.step || !/press g$/.test(s.note);
+  $('stop').hidden = s.paused; $('goOn').hidden = !s.paused; $('stop').disabled = !working(s);
+  $('ask').disabled = !live; $('ask').checked = s.ask;
+  $('relearn').disabled = !sorting || s.paused;
+  $('demo').hidden = !s.demo; $('hand').disabled = $('clear').disabled = !live;
+
+  $('servos').disabled = !free;
+  for (const b of $('places').children) b.disabled = s.state !== 'ready' || s.paused;
+  for (const [ch] of SERVOS) {
+    const at = s.angles[ch], a = asked[ch];
+    if (a && (at === a.to || (s.state !== 'moving' && Date.now() > a.until))) delete asked[ch];
+    if (held === ch || asked[ch]) continue;
+    $('s' + ch).value = at ?? 90; put($('o' + ch), at == null ? '–' : at + '°');
+  }
+  for (const k in COLORS) put($('n-' + k), String(s.counts[k]));
+  if (s.log.length && s.log.at(-1).n < shownLog) { shownLog = 0; $('log').textContent = ''; }   // gui.py was started again
+  for (const l of s.log) if (l.n > shownLog) {
+    const li = document.createElement('li'), t = document.createElement('time'), p = document.createElement('span');
+    t.textContent = l.at; p.textContent = cap(l.text); li.append(t, p); $('log').prepend(li); shownLog = l.n;
+  }
+  while ($('log').children.length > 60) $('log').lastChild.remove();
+  $('noLog').hidden = shownLog > 0;
+}
+
+// ---------------------------------------------------------------- listen to gui.py
+const ear = new EventSource('/state');
+ear.onmessage = e => render(JSON.parse(e.data));
+ear.onerror = () => {
+  if (!state) state = {demo: false, angles: {}, counts: {red: 0, green: 0, yellow: 0, other: 0}, log: [], step: '', note: ''};
+  render({...state, state: 'off', paused: false, hand: false, ask: false, error: 'The control program is not running. Start it again: python gui.py'});
+};
+</script>
+</body>
+</html>

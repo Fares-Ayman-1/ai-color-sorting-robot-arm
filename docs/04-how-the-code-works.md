@@ -31,7 +31,7 @@ flowchart LR
 | motion rule | `sort.py` | how to carry something from A to B without hitting the bowls |
 | eyes | `detect.py` | find objects and name their colour |
 | brain | `kinematics.py` | geometry: camera pixel → table mm → joint angles → servo numbers |
-| programs | `kin_sort.py`, `kin_calibrate.py`, `arm_control.py` | what you actually run |
+| programs | `kin_sort.py`, `gui.py`, `kin_calibrate.py`, `arm_control.py` | what you actually run |
 | data | `kinematics.json`, `poses.json`, `vision.json` | everything measured or taught, kept out of the code |
 
 ## One pick, start to finish
@@ -260,7 +260,7 @@ gone) and notes when something last moved in the picture.
 **`Window`** draws the picture and reads the keys. Its `hold()` is given to `Arm.hold`:
 it says `True` while a hand is in view or `p` was pressed.
 
-**Main loop**, for every camera frame:
+**Main loop** (`sort_blocks()`, also used by `gui.py`), for every camera frame:
 
 1. No empty table yet? When nothing has moved for 0.8 s, `learn_empty()`. Later, whenever
    nothing moves, the learned picture slowly follows the light everywhere except around
@@ -289,6 +289,25 @@ time, and at the end it writes `recordings/<time>_<colour>/`:
 `sheet.jpg` (one picture after each move), `moves.txt` (what was sent) and `frames/`.
 The program cannot feel whether it holds the block — it always prints `done` — so the
 recording is how you check what really happened.
+
+## `gui.py` — the control panel
+
+A small web server on this computer only (`http://localhost:8770`) with one page, `gui.html`.
+
+* **`Robot`** owns the camera and the arm. One worker thread does all the work; the buttons only leave
+  wishes for it (`command()`), and the page gets the state as soon as it changes (`snapshot()`).
+* **`Screen`** takes the place of `Window`: the picture goes to the page and the keys become buttons.
+  Its `hold()` also says `True` after STOP, and leaves the move when you disconnect.
+* A block is counted only when the camera sees that its place is empty.
+* If the camera does not see the arm come down (`Eyes.arm_seen()` in `kin_sort.py`, so it works there too),
+  sorting stops: the servos have no power, or the SDA/SCL wires are loose or swapped.
+* `Arm.positions()` reads the real servo angles back from the Uno, so the sliders start where the arm is.
+  When the board knows nothing (just switched on, or SDA/SCL wrong) they show the home angles, and the log says so.
+* **Safety:** the page must be open while the arm works; after 3 seconds without it the arm stops and
+  waits for *Go on*. Other websites in your browser can't send commands (`allowed()`, the `X-Panel` header).
+* When you move the arm by hand it does **not** watch for hands, the same as `arm_control.py`.
+* **`gui_demo.py`** draws a table, blocks and an arm for `--demo`. Finding, choosing and the angles
+  are still done by the real code.
 
 ## `arm_control.py` — keyboard control and pose recording
 

@@ -53,6 +53,8 @@ shows every wire and lets you practise connecting them.
 | `A5` | `SCL` | I2C clock |
 | — | `OE` | leave unconnected (outputs enabled) |
 
+If `SDA` and `SCL` are swapped, the lights are on and there is no error, but the arm does not move.
+
 ## Wiring: power supplies ↔ PCA9685 (servo side)
 
 ```
